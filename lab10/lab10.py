@@ -24,6 +24,13 @@ CENTER_KP = 0.12             # 九宮格中心質心微調增益 (防止走歪�
 CELL_FILL_THRESH = 0.08      # 九宮格單格黑線像素佔比門檻 (超過代表該格有線)
 MIN_LEAVE_TIME = 6.0         # 起飛離開 ArUco 後，至少飛幾秒才允許再次觸發降落 (防誤判)
 
+
+# BlackThresh：數值往下拉可濾掉深色木紋。
+# MorphKernel：數值往上拉可侵蝕掉細長雜訊線條
+# 賽道參數微調區
+BLACK_THRESH = 63            # 現場實測最佳二值化門檻
+MORPH_KERNEL = 7             # 現場實測最佳侵蝕/膨脹核大小
+
 # ==========================================
 # 狀態機定義
 # ==========================================
@@ -275,8 +282,8 @@ def main():
     parameters = aruco.DetectorParameters_create()
 
     cv2.namedWindow("Tuning")
-    cv2.createTrackbar("BlackThresh", "Tuning", 60, 150, lambda x: None)
-    cv2.createTrackbar("MorphKernel", "Tuning", 7, 21, lambda x: None)
+    cv2.createTrackbar("BlackThresh", "Tuning", BLACK_THRESH, 150, lambda x: None)
+    cv2.createTrackbar("MorphKernel", "Tuning", MORPH_KERNEL, 21, lambda x: None)
 
     drone = Tello()
     drone.connect()
