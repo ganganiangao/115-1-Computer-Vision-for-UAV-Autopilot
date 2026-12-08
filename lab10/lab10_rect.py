@@ -19,17 +19,17 @@ WALL_TARGET_DIST = 95.0      # 起飛/降落對準牆上 ArUco 的目標距離 (
 BLACK_THRESH = 63            # 現場實測二值化門檻
 MORPH_KERNEL = 7             # 現場實測侵蝕/膨脹核大小
 
-LINE_SPEED = 17              # 沿黑線巡航主速度 (略降為 17 讓轉角與置中更穩)
-CENTER_KP = 0.065            # 帶狀置中比例增益 (大幅降低避免過度修正引起震盪)
-CENTER_KD = 0.035            # 帶狀置中微分阻尼 (抑制左右/上下來回擺盪)
-CENTER_DEADBAND = 20.0       # 誤差在 ±20 px 內不修正，避免懸停微幅抖動
-CENTER_MAX = 10              # 置中修正最大速度上限
+LINE_SPEED = 17              # 沿黑線巡航主速度
+CENTER_KP = 0.075            # 帶狀置中比例增益
+CENTER_KD = 0.040            # 帶狀置中微分阻尼 (抑制來回擺盪)
+CENTER_DEADBAND = 20.0       # 誤差在 ±20 px 內不修正
+CENTER_MAX = 15              # 提高至 15，讓轉角過衝後能快速把黑線拉回中央
 
 YAW_HOLD_KP = 1.5            # State 2 維持機身平行牆面的航向鎖定增益
 CELL_FILL_THRESH = 0.08      # 九宮格單格黑線像素佔比門檻
 
-MIN_LEAVE_TIME = 15.0        # 離開起點後，至少飛幾秒才允許再次偵測終點降落
-MIN_SEGMENT_TIME = 1.8       # 每次轉向後，至少飛幾秒才允許偵測下一個轉角
+MIN_LEAVE_TIME = 16.0        # 離開起點後，至少飛幾秒才允許再次偵測終點降落
+MIN_SEGMENT_TIME = 2.2       # 每次轉向後，至少飛幾秒才允許偵測下一個轉角
 TURN_CONFIRM_FRAMES = 5      # 轉角條件需連續成立幾幀才真正轉向
 
 DEBUG_LOG_INTERVAL = 0.35    # 終端機定期印出遙測數據的間隔 (秒)
@@ -44,7 +44,7 @@ current_state = 0
 move_dir = "RIGHT"
 track_start_time = 0.0
 segment_start_time = 0.0
-up_segment_duration = 5.0
+up_segment_duration = 6.5    # 記錄 UP 段實際飛行秒數，作為 DOWN 段最低飛行時間參考
 turn_counter = 0
 wall_yaw = 0
 
@@ -143,9 +143,9 @@ def safe_get(func, default=0):
 def switch_direction(new_dir, active_names, seg_elapsed, center_pid):
     global move_dir, segment_start_time, turn_counter, up_segment_duration
     center_pid.reset()
-    if move_dir == "UP" and new_dir == "LEFT":
+    if move_dir == "UP" and new_dir == "LEFT" and seg_elapsed >= 4.0:
         up_segment_duration = seg_elapsed
-        print(f"\n[TURN >>>] {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s (記錄上升基準時間) | 觸發格子:{active_names}\n")
+        print(f"\n[TURN >>>] {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s (更新上升基準時間) | 觸發格子:{active_names}\n")
     else:
         print(f"\n[TURN >>>] {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s | 觸發格子:{active_names}\n")
     move_dir = new_dir
@@ -259,8 +259,10 @@ def preprocess_wall_line(bgr_frame, corners, thresh_val, morph_size):
 
 def analyze_nine_grid_and_strips(mask, display_frame):
     """
-    1. 九宮格 (3x3) 負責判斷轉角狀態
-    2. 全高中央直條 / 全寬中央橫條 負責計算置中誤差 (不受轉角與邊界裁切影響)
+    九宮格索引:
+      0(TL)  1(TC)  2(TR)
+      3(ML)  4(MC)  5(MR)
+      6(BL)  7(BC)  8(BR)
     """
     h, w = mask.shape
     margin_x = int(w * 0.125)
@@ -304,7 +306,7 @@ def analyze_nine_grid_and_strips(mask, display_frame):
     if M_h["m00"] > 0:
         cx = int(M_h["m10"] / M_h["m00"])
         cy = int(M_h["m01"] / M_h["m00"]) + h_band_y1
-        cv2.circle(display_frame, (cx, cy), 6, (255, 255, 0), -1)  # 青色點：垂直線水平基準點
+        cv2.circle(display_frame, (cx, cy), 6, (255, 255, 0), -1)
         strip_err_x = cx - (w / 2.0)
 
     # B. 水平線垂直置中用：取畫面「寬度中央 1/3、高度全幅 (0 ~ h)」的直條
@@ -316,7 +318,7 @@ def analyze_nine_grid_and_strips(mask, display_frame):
     if M_v["m00"] > 0:
         cx = int(M_v["m10"] / M_v["m00"]) + v_band_x1
         cy = int(M_v["m01"] / M_v["m00"])
-        cv2.circle(display_frame, (cx, cy), 6, (255, 0, 255), -1)  # 紫紅點：水平線垂直基準點
+        cv2.circle(display_frame, (cx, cy), 6, (255, 0, 255), -1)
         strip_err_y = (h / 2.0) - cy
 
     return active, active_names, ratios, strip_err_x, strip_err_y
@@ -339,7 +341,6 @@ def main():
     z_pid = SimplePID(kp=0.85, ki=0.0, kd=0.05, min_output=12, max_output=25)
     yaw_pid = SimplePID(kp=2.0, ki=0.0, kd=0.05, min_output=10, max_output=25)
 
-    # 專用於追線置中的低增益 PD 控制器 (加入微分阻尼避免來回擺盪)
     center_pid = SimplePID(
         kp=CENTER_KP,
         ki=0.0,
@@ -392,7 +393,6 @@ def main():
 
             curr_yaw = safe_get(drone.get_yaw, 0)
             vx = safe_get(drone.get_speed_x, 0)
-            vy = safe_get(drone.get_speed_y, 0)
             height_cm = safe_get(drone.get_height, 0)
 
             lr_speed, fwd_speed, up_speed, yaw_speed = 0, 0, 0, 0
@@ -449,7 +449,8 @@ def main():
                     debug_detail = f"Searching ID {ARUCO_ID} (目前畫面看到 IDs: {detected_list})"
 
             # ==========================================================
-            # State 2: 九宮格轉角偵測 + 中央帶狀區 PD 置中 + IMU 航向鎖定
+            # State 2: 九宮格轉角偵測 (整排清空 + 中央格確認) + 帶狀 PD 置中
+            # 九宮格索引: 0:TL, 1:TC, 2:TR | 3:ML, 4:MC, 5:MR | 6:BL, 7:BC, 8:BR
             # ==========================================================
             elif current_state == 2:
                 elapsed = now - track_start_time
@@ -488,7 +489,9 @@ def main():
                     active_err = strip_err_y
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
-                    turn_cond = (not active[5]) and (not active[8]) and active[1] and (not active[0])
+                    # 右欄全空 (TR, MR, BR=False)，上方有線 (TC=True)，且中央/左中有線 (MC or ML)
+                    right_col_empty = (not active[2]) and (not active[5]) and (not active[8])
+                    turn_cond = right_col_empty and active[1] and (active[4] or active[3])
                     next_dir = "UP"
 
                 elif move_dir == "UP":
@@ -496,7 +499,9 @@ def main():
                     active_err = strip_err_x
                     center_out = center_pid.update(active_err)
                     lr_speed = center_out
-                    turn_cond = (not active[1]) and (not active[2]) and active[3] and (not active[6])
+                    # 頂排全空 (TL, TC, TR=False，排除 ['TL','ML'] 誤判)，左中有線 (ML=True)，且中央/中下有線 (MC or BC)
+                    top_row_empty = (not active[0]) and (not active[1]) and (not active[2])
+                    turn_cond = top_row_empty and active[3] and (active[4] or active[7])
                     next_dir = "LEFT"
 
                 elif move_dir == "LEFT":
@@ -504,7 +509,9 @@ def main():
                     active_err = strip_err_y
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
-                    turn_cond = (not active[3]) and (not active[0]) and active[7] and (not active[8])
+                    # 左欄全空 (TL, ML, BL=False)，下方有線 (BC=True)，且中央/右中有線 (MC or MR)
+                    left_col_empty = (not active[0]) and (not active[3]) and (not active[6])
+                    turn_cond = left_col_empty and active[7] and (active[4] or active[5])
                     next_dir = "DOWN"
 
                 elif move_dir == "DOWN":
@@ -512,7 +519,9 @@ def main():
                     active_err = strip_err_x
                     center_out = center_pid.update(active_err)
                     lr_speed = center_out
-                    turn_cond = (not active[7]) and (not active[6]) and active[5] and (not active[2])
+                    # 底排全空 (BL, BC, BR=False)，右中有線 (MR=True)，且中央/中上有線 (MC or TC)
+                    bottom_row_empty = (not active[6]) and (not active[7]) and (not active[8])
+                    turn_cond = bottom_row_empty and active[5] and (active[4] or active[1])
                     next_dir = "RIGHT"
 
                 if can_turn and turn_cond:
