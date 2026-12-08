@@ -19,14 +19,14 @@ WALL_TARGET_DIST = 95.0      # 起飛/降落對準牆上 ArUco 的目標距離 (
 BLACK_THRESH = 63            # 現場實測二值化門檻
 MORPH_KERNEL = 7             # 現場實測侵蝕/膨脹核大小
 
-LINE_SPEED = 17              # 垂直 (DOWN) 與水平 (LEFT) 巡線基準速度
-DIAG_LR_SPEED = 16           # 斜線段 (UP_RIGHT) 基礎向右速度
-DIAG_UP_SPEED = 17           # 斜線段 (UP_RIGHT) 基礎上升速度 (高於死區確保穩定爬升)
-DIAG_TARGET_X_PCT = 60       # 上半部帶狀區 (y=15%~42%) 斜線目標 X 位置百分比 (60% 略偏右)
+DIAG_LR_SPEED = 20           # 斜線段 (UP_RIGHT) 穩定向右速度，確保飛滿底邊寬度
+DIAG_UP_SPEED = 13           # 斜線段 (UP_RIGHT) 基準上升速度 (對應約 30~35° 斜線)
+DOWN_SPEED = 19              # 右側垂直線下降速度
+LEFT_SPEED = 17              # 底部水平線向左回程速度
 
-CENTER_KP = 0.080            # 帶狀置中比例增益
+CENTER_KP = 0.075            # 帶狀置中比例增益
 CENTER_KD = 0.040            # 帶狀置中微分阻尼
-CENTER_DEADBAND = 18.0       # 誤差在 ±18 px 內不修正
+CENTER_DEADBAND = 16.0       # 誤差在 ±16 px 內不修正
 CENTER_MAX = 12              # 置中修正最大調整量
 
 YAW_HOLD_KP = 1.5            # State 2 維持機身平行牆面的航向鎖定增益
@@ -269,7 +269,7 @@ def preprocess_wall_line(bgr_frame, corners, thresh_val, morph_size):
     return mask
 
 
-def analyze_nine_grid_and_strips(mask, display_frame, diag_target_x_pct):
+def analyze_nine_grid_and_strips(mask, display_frame):
     """
     九宮格索引:
       0(TL)  1(TC)  2(TR)
@@ -315,31 +315,31 @@ def analyze_nine_grid_and_strips(mask, display_frame, diag_target_x_pct):
     right_band = (ratios[2] + ratios[5] + ratios[8]) / 3.0
     bands = (top_band, bottom_band, left_band, right_band)
 
-    # 1. 上半部帶狀區 (y = 15% ~ 42%)：專用於斜線 UP_RIGHT 追蹤，完全避開 ID 4 下方的水平底線
-    u_band_y1 = int(h * 0.15)
-    u_band_y2 = int(h * 0.42)
-    upper_diag_strip = mask[u_band_y1:u_band_y2, :]
-    M_u = cv2.moments(upper_diag_strip)
-    target_diag_x = w * (diag_target_x_pct / 100.0)
-    diag_err_x = 0.0
-    u_mid_y = (u_band_y1 + u_band_y2) // 2
-    # 畫出青色目標基準點
-    cv2.drawMarker(display_frame, (int(target_diag_x), u_mid_y), (255, 255, 0), cv2.MARKER_CROSS, 14, 2)
+    # 1. 右上象限方框 (x = 45% ~ 85%, y = 10% ~ 55%)：專用於斜線 UP_RIGHT 高度追蹤
+    u_x1, u_x2 = int(w * 0.45), int(w * 0.85)
+    u_y1, u_y2 = int(h * 0.10), int(h * 0.55)
+    cv2.rectangle(display_frame, (u_x1, u_y1), (u_x2, u_y2), (255, 255, 0), 1)
+    diag_box = mask[u_y1:u_y2, u_x1:u_x2]
+    M_u = cv2.moments(diag_box)
+    target_diag_y = (u_y1 + u_y2) / 2.0
+    diag_err_y = 0.0
     if M_u["m00"] > 0:
-        cx_u = int(M_u["m10"] / M_u["m00"])
-        cy_u = int(M_u["m01"] / M_u["m00"]) + u_band_y1
-        # 畫出黃色實心點代表偵測到的斜線質心
-        cv2.circle(display_frame, (cx_u, cy_u), 6, (0, 255, 255), -1)
-        diag_err_x = cx_u - target_diag_x
+        cx_u = int(M_u["m10"] / M_u["m00"]) + u_x1
+        cy_u = int(M_u["m01"] / M_u["m00"]) + u_y1
+        cv2.circle(display_frame, (cx_u, cy_u), 6, (0, 255, 255), -1)  # 黃點：斜線追蹤質心
+        diag_err_y = target_diag_y - cy_u  # 正值=線在目標上方(飛太低)->需加速爬升；負值=飛太高->減緩爬升
 
-    # 2. 中央橫條 (y = 33% ~ 67%)：專用於垂直右側邊 DOWN 水平置中
+    # 2. 中央橫條 (y = 33% ~ 67%, 忽略最左側 25%)：專用於垂直右側邊 DOWN 水平置中
     h_band_y1 = int(h * 0.33)
     h_band_y2 = int(h * 0.67)
-    horiz_strip = mask[h_band_y1:h_band_y2, :]
+    left_cut = int(w * 0.25)
+    horiz_strip = mask[h_band_y1:h_band_y2, left_cut:]
     M_h = cv2.moments(horiz_strip)
     strip_err_x = 0.0
     if M_h["m00"] > 0:
-        cx = int(M_h["m10"] / M_h["m00"])
+        cx = int(M_h["m10"] / M_h["m00"]) + left_cut
+        cy = int(M_h["m01"] / M_h["m00"]) + h_band_y1
+        cv2.circle(display_frame, (cx, cy), 6, (255, 180, 0), -1)
         strip_err_x = cx - (w / 2.0)
 
     # 3. 中央直條 (x = 33% ~ 67%)：專用於水平底線 LEFT 垂直置中
@@ -354,10 +354,9 @@ def analyze_nine_grid_and_strips(mask, display_frame, diag_target_x_pct):
         cv2.circle(display_frame, (cx, cy), 6, (255, 0, 255), -1)
         strip_err_y = (h / 2.0) - cy
 
-    # 畫面正中央綠色準星 (確認 ID 4 對齊位置)
     cv2.drawMarker(display_frame, (w // 2, h // 2), (0, 255, 0), cv2.MARKER_CROSS, 18, 1)
 
-    return active, active_names, ratios, bands, diag_err_x, strip_err_x, strip_err_y
+    return active, active_names, ratios, bands, diag_err_y, strip_err_x, strip_err_y
 
 
 def main():
@@ -372,7 +371,6 @@ def main():
         print("[ERROR] 無法讀取 calibration_result.xml！")
         return
 
-    # 提高 x_pid 與 y_pid 增益，確保起點與終點能把 ID 4 精準拉進畫面正中央
     x_pid = SimplePID(kp=0.55, ki=0.0, kd=0.05, min_output=10, max_output=25)
     y_pid = SimplePID(kp=0.75, ki=0.0, kd=0.05, min_output=12, max_output=25)
     z_pid = SimplePID(kp=0.85, ki=0.0, kd=0.05, min_output=12, max_output=25)
@@ -393,7 +391,7 @@ def main():
     cv2.namedWindow("Tuning")
     cv2.createTrackbar("BlackThresh", "Tuning", BLACK_THRESH, 150, lambda x: None)
     cv2.createTrackbar("MorphKernel", "Tuning", MORPH_KERNEL, 21, lambda x: None)
-    cv2.createTrackbar("DiagTargetX", "Tuning", DIAG_TARGET_X_PCT, 85, lambda x: None)
+    cv2.createTrackbar("DiagUpSpd", "Tuning", DIAG_UP_SPEED, 25, lambda x: None)
 
     drone = Tello()
     drone.connect()
@@ -426,11 +424,11 @@ def main():
 
             thresh_val = cv2.getTrackbarPos("BlackThresh", "Tuning")
             morph_size = cv2.getTrackbarPos("MorphKernel", "Tuning")
-            diag_target_x_pct = max(45, cv2.getTrackbarPos("DiagTargetX", "Tuning"))
+            diag_up_base = max(8, cv2.getTrackbarPos("DiagUpSpd", "Tuning"))
 
             line_mask = preprocess_wall_line(display_frame, corners, thresh_val, morph_size)
-            active, active_names, ratios, bands, diag_err_x, strip_err_x, strip_err_y = analyze_nine_grid_and_strips(
-                line_mask, display_frame, diag_target_x_pct
+            active, active_names, ratios, bands, diag_err_y, strip_err_x, strip_err_y = analyze_nine_grid_and_strips(
+                line_mask, display_frame
             )
             top_band, bottom_band, left_band, right_band = bands
 
@@ -462,7 +460,6 @@ def main():
                     fwd_speed = z_pid.update(z_err)
                     yaw_speed = -yaw_pid.update(yaw_diff)
 
-                    # 收緊對齊門檻，確保 ID 4 精準置中後才開始沿斜線起飛
                     ok_z = abs(z_err) <= 10.0
                     ok_x = abs(x_err) <= 7.0
                     ok_y = abs(y_err) <= 7.0
@@ -529,27 +526,30 @@ def main():
                 center_out = 0
 
                 if move_dir == "UP_RIGHT":
-                    # 使用上半部帶狀區誤差 (diag_err_x) 雙向調整斜率：
-                    # 若斜線偏左 (diag_err_x < 0，代表爬升太慢)，自動提高 up_speed 並降低 lr_speed
-                    active_err = diag_err_x
+                    # 保持穩定向右速度 (DIAG_LR_SPEED=20) 確保完整飛到最右側頂點，
+                    # 僅根據右上象限方框內的斜線垂直高度誤差 (diag_err_y) 微調上升速度
+                    active_err = diag_err_y
                     center_out = center_pid.update(active_err)
-                    lr_speed = int(max(10, min(22, DIAG_LR_SPEED + center_out)))
-                    up_speed = int(max(12, min(22, DIAG_UP_SPEED - center_out)))
+                    lr_speed = DIAG_LR_SPEED
+                    up_speed = int(max(8, min(20, diag_up_base + center_out)))
 
-                    # 到達右上頂點：頂部橫帶清空，且下方 (BC 或 BR) 出現垂直下降線
-                    turn_cond = (top_band < BAND_EMPTY_THRESH) and (active[7] or active[8])
+                    # 到達右上頂點：頂部橫帶清空，且下方 (BC/BR/BL) 出現垂直下降線，或已飛過右邊界 (R空、L有線)
+                    vertex_reached = (top_band < BAND_EMPTY_THRESH) and (active[7] or active[8] or active[6])
+                    slight_overshoot = (right_band < 0.015) and (top_band < 0.03) and (active[3] or active[6])
+                    turn_cond = vertex_reached or slight_overshoot
                     next_dir = "DOWN"
 
                 elif move_dir == "DOWN":
-                    up_speed = -LINE_SPEED
+                    up_speed = -DOWN_SPEED
                     active_err = strip_err_x
                     center_out = center_pid.update(active_err)
-                    lr_speed = center_out
-                    turn_cond = (bottom_band < BAND_EMPTY_THRESH) and (active[3] or active[0])
+                    # 限制向左修正幅度，避免被左側斜線拉去切捷徑
+                    lr_speed = int(max(-6, min(14, center_out)))
+                    turn_cond = (bottom_band < BAND_EMPTY_THRESH) and (active[3] or active[4] or active[0])
                     next_dir = "LEFT"
 
                 elif move_dir == "LEFT":
-                    lr_speed = -LINE_SPEED
+                    lr_speed = -LEFT_SPEED
                     active_err = strip_err_y
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
