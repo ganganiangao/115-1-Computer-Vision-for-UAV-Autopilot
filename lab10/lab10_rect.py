@@ -19,13 +19,16 @@ WALL_TARGET_DIST = 95.0      # 起飛/降落對準牆上 ArUco 的目標距離 (
 BLACK_THRESH = 63            # 現場實測二值化門檻
 MORPH_KERNEL = 7             # 現場實測侵蝕/膨脹核大小
 
-LINE_SPEED = 18              # 沿黑線巡航主速度 (建議 15~22)
-CENTER_KP = 0.18             # 九宮格中心質心微調增益 (提高至 0.18 防止垂直線偏出中央欄)
-CENTER_MAX = 15              # 質心置中修正的最大速度上限
+LINE_SPEED = 17              # 沿黑線巡航主速度 (略降為 17 讓轉角與置中更穩)
+CENTER_KP = 0.065            # 帶狀置中比例增益 (大幅降低避免過度修正引起震盪)
+CENTER_KD = 0.035            # 帶狀置中微分阻尼 (抑制左右/上下來回擺盪)
+CENTER_DEADBAND = 20.0       # 誤差在 ±20 px 內不修正，避免懸停微幅抖動
+CENTER_MAX = 10              # 置中修正最大速度上限
+
 YAW_HOLD_KP = 1.5            # State 2 維持機身平行牆面的航向鎖定增益
 CELL_FILL_THRESH = 0.08      # 九宮格單格黑線像素佔比門檻
 
-MIN_LEAVE_TIME = 15.0        # 離開起點後，至少飛幾秒才允許再次偵測終點降落 (整圈約 22~26s)
+MIN_LEAVE_TIME = 15.0        # 離開起點後，至少飛幾秒才允許再次偵測終點降落
 MIN_SEGMENT_TIME = 1.8       # 每次轉向後，至少飛幾秒才允許偵測下一個轉角
 TURN_CONFIRM_FRAMES = 5      # 轉角條件需連續成立幾幀才真正轉向
 
@@ -36,25 +39,26 @@ DEBUG_LOG_INTERVAL = 0.35    # 終端機定期印出遙測數據的間隔 (秒)
 # ==========================================
 is_flying = False
 is_busy_cmd = False
-dry_run = False              # 按 [t] 切換地面模擬模式 (不轉馬達測試狀態機)
+dry_run = False              # 按 [t] 切換地面模擬模式
 current_state = 0
 move_dir = "RIGHT"
 track_start_time = 0.0
 segment_start_time = 0.0
-up_segment_duration = 5.0    # 記錄 UP 段實際飛行秒數，作為 DOWN 段最低飛行時間參考
+up_segment_duration = 5.0
 turn_counter = 0
-wall_yaw = 0                 # 在 State 1 對齊完成時記錄的正對牆面 IMU 角度
+wall_yaw = 0
 
 CELL_NAMES = ["TL", "TC", "TR", "ML", "MC", "MR", "BL", "BC", "BR"]
 
 
 class SimplePID:
-    def __init__(self, kp, ki, kd, min_output=10, max_output=25):
+    def __init__(self, kp, ki, kd, min_output=10, max_output=25, deadband=3.0):
         self.kp = kp
         self.ki = ki
         self.kd = kd
         self.min_output = min_output
         self.max_output = max_output
+        self.deadband = deadband
         self.prev_error = 0.0
         self.integral = 0.0
         self.prev_time = time.time()
@@ -67,6 +71,12 @@ class SimplePID:
     def update(self, error, custom_max=None):
         current_time = time.time()
         dt = max(0.001, current_time - self.prev_time)
+
+        if abs(error) <= self.deadband:
+            self.prev_error = error
+            self.prev_time = current_time
+            return 0
+
         self.integral = max(-50.0, min(50.0, self.integral + error * dt))
         derivative = (error - self.prev_error) / dt
         output = (self.kp * error) + (self.ki * self.integral) + (self.kd * derivative)
@@ -74,7 +84,7 @@ class SimplePID:
         self.prev_error = error
         self.prev_time = current_time
 
-        if abs(error) > 3.0:
+        if self.min_output > 0:
             if 0 < output < self.min_output:
                 output = self.min_output
             elif -self.min_output < output < 0:
@@ -130,8 +140,9 @@ def safe_get(func, default=0):
         return default
 
 
-def switch_direction(new_dir, active_names, seg_elapsed):
+def switch_direction(new_dir, active_names, seg_elapsed, center_pid):
     global move_dir, segment_start_time, turn_counter, up_segment_duration
+    center_pid.reset()
     if move_dir == "UP" and new_dir == "LEFT":
         up_segment_duration = seg_elapsed
         print(f"\n[TURN >>>] {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s (記錄上升基準時間) | 觸發格子:{active_names}\n")
@@ -246,12 +257,10 @@ def preprocess_wall_line(bgr_frame, corners, thresh_val, morph_size):
     return mask
 
 
-def analyze_nine_grid(mask, display_frame):
+def analyze_nine_grid_and_strips(mask, display_frame):
     """
-    九宮格索引:
-      0(TL)  1(TC)  2(TR)
-      3(ML)  4(MC)  5(MR)
-      6(BL)  7(BC)  8(BR)
+    1. 九宮格 (3x3) 負責判斷轉角狀態
+    2. 全高中央直條 / 全寬中央橫條 負責計算置中誤差 (不受轉角與邊界裁切影響)
     """
     h, w = mask.shape
     margin_x = int(w * 0.125)
@@ -286,17 +295,31 @@ def analyze_nine_grid(mask, display_frame):
             cv2.putText(display_frame, f"{CELL_NAMES[idx]}:{fill_ratio:.2f}",
                         (x1 + 4, y1 + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
 
-    roi = mask[margin_y:margin_y + roi_h, margin_x:margin_x + roi_w]
-    M = cv2.moments(roi)
-    err_x, err_y = 0.0, 0.0
-    if M["m00"] > 0:
-        cx = int(M["m10"] / M["m00"]) + margin_x
-        cy = int(M["m01"] / M["m00"]) + margin_y
-        cv2.circle(display_frame, (cx, cy), 6, (255, 0, 255), -1)
-        err_x = cx - (w / 2.0)
-        err_y = (h / 2.0) - cy
+    # A. 垂直線水平置中用：取畫面「高度中央 1/3、寬度全幅 (0 ~ w)」的橫條
+    h_band_y1 = int(h * 0.33)
+    h_band_y2 = int(h * 0.67)
+    horiz_strip = mask[h_band_y1:h_band_y2, :]
+    M_h = cv2.moments(horiz_strip)
+    strip_err_x = 0.0
+    if M_h["m00"] > 0:
+        cx = int(M_h["m10"] / M_h["m00"])
+        cy = int(M_h["m01"] / M_h["m00"]) + h_band_y1
+        cv2.circle(display_frame, (cx, cy), 6, (255, 255, 0), -1)  # 青色點：垂直線水平基準點
+        strip_err_x = cx - (w / 2.0)
 
-    return active, active_names, ratios, err_x, err_y
+    # B. 水平線垂直置中用：取畫面「寬度中央 1/3、高度全幅 (0 ~ h)」的直條
+    v_band_x1 = int(w * 0.33)
+    v_band_x2 = int(w * 0.67)
+    vert_strip = mask[:, v_band_x1:v_band_x2]
+    M_v = cv2.moments(vert_strip)
+    strip_err_y = 0.0
+    if M_v["m00"] > 0:
+        cx = int(M_v["m10"] / M_v["m00"]) + v_band_x1
+        cy = int(M_v["m01"] / M_v["m00"])
+        cv2.circle(display_frame, (cx, cy), 6, (255, 0, 255), -1)  # 紫紅點：水平線垂直基準點
+        strip_err_y = (h / 2.0) - cy
+
+    return active, active_names, ratios, strip_err_x, strip_err_y
 
 
 def main():
@@ -315,6 +338,16 @@ def main():
     y_pid = SimplePID(kp=0.65, ki=0.0, kd=0.05, min_output=12, max_output=25)
     z_pid = SimplePID(kp=0.85, ki=0.0, kd=0.05, min_output=12, max_output=25)
     yaw_pid = SimplePID(kp=2.0, ki=0.0, kd=0.05, min_output=10, max_output=25)
+
+    # 專用於追線置中的低增益 PD 控制器 (加入微分阻尼避免來回擺盪)
+    center_pid = SimplePID(
+        kp=CENTER_KP,
+        ki=0.0,
+        kd=CENTER_KD,
+        min_output=0,
+        max_output=CENTER_MAX,
+        deadband=CENTER_DEADBAND
+    )
 
     aruco_dict = aruco.getPredefinedDictionary(aruco.DICT_4X4_50)
     parameters = aruco.DetectorParameters_create()
@@ -355,7 +388,7 @@ def main():
             thresh_val = cv2.getTrackbarPos("BlackThresh", "Tuning")
             morph_size = cv2.getTrackbarPos("MorphKernel", "Tuning")
             line_mask = preprocess_wall_line(display_frame, corners, thresh_val, morph_size)
-            active, active_names, ratios, line_err_x, line_err_y = analyze_nine_grid(line_mask, display_frame)
+            active, active_names, ratios, strip_err_x, strip_err_y = analyze_nine_grid_and_strips(line_mask, display_frame)
 
             curr_yaw = safe_get(drone.get_yaw, 0)
             vx = safe_get(drone.get_speed_x, 0)
@@ -403,7 +436,7 @@ def main():
                     if (is_flying or dry_run) and target_reached_counter >= 8:
                         target_reached_counter = 0
                         turn_counter = 0
-                        x_pid.reset(); y_pid.reset(); z_pid.reset(); yaw_pid.reset()
+                        x_pid.reset(); y_pid.reset(); z_pid.reset(); yaw_pid.reset(); center_pid.reset()
                         move_dir = "RIGHT"
                         wall_yaw = curr_yaw
                         track_start_time = now
@@ -416,14 +449,12 @@ def main():
                     debug_detail = f"Searching ID {ARUCO_ID} (目前畫面看到 IDs: {detected_list})"
 
             # ==========================================================
-            # State 2: 九宮格追線 + IMU 航向鎖定 + 對角防誤判轉角
-            # 九宮格索引: 0:TL, 1:TC, 2:TR | 3:ML, 4:MC, 5:MR | 6:BL, 7:BC, 8:BR
+            # State 2: 九宮格轉角偵測 + 中央帶狀區 PD 置中 + IMU 航向鎖定
             # ==========================================================
             elif current_state == 2:
                 elapsed = now - track_start_time
                 seg_elapsed = now - segment_start_time
 
-                # DOWN 段需至少飛滿 UP 段時間的 65%，避免半空中提早右轉
                 min_seg_req = max(MIN_SEGMENT_TIME, up_segment_duration * 0.65) if move_dir == "DOWN" else MIN_SEGMENT_TIME
                 can_turn = seg_elapsed >= min_seg_req
 
@@ -449,31 +480,38 @@ def main():
                     fwd_speed = int(max(-10, min(10, -vx * 5)))
 
                 turn_cond = False
+                active_err = 0.0
+                center_out = 0
+
                 if move_dir == "RIGHT":
                     lr_speed = LINE_SPEED
-                    up_speed = int(max(-CENTER_MAX, min(CENTER_MAX, line_err_y * CENTER_KP)))
-                    # 右側結束 (MR, BR 皆無線) 且上方有線 (TC)，同時排除整條線往上平移 (not TL)
+                    active_err = strip_err_y
+                    center_out = center_pid.update(active_err)
+                    up_speed = center_out
                     turn_cond = (not active[5]) and (not active[8]) and active[1] and (not active[0])
                     next_dir = "UP"
 
                 elif move_dir == "UP":
                     up_speed = LINE_SPEED
-                    lr_speed = int(max(-CENTER_MAX, min(CENTER_MAX, line_err_x * CENTER_KP)))
-                    # 上方結束 (TC, TR 皆無線) 且左方有線 (ML)，同時排除整條線往左平移 (not BL)
+                    active_err = strip_err_x
+                    center_out = center_pid.update(active_err)
+                    lr_speed = center_out
                     turn_cond = (not active[1]) and (not active[2]) and active[3] and (not active[6])
                     next_dir = "LEFT"
 
                 elif move_dir == "LEFT":
                     lr_speed = -LINE_SPEED
-                    up_speed = int(max(-CENTER_MAX, min(CENTER_MAX, line_err_y * CENTER_KP)))
-                    # 左側結束 (ML, TL 皆無線) 且下方有線 (BC)，同時排除整條線往下平移 (not BR)
+                    active_err = strip_err_y
+                    center_out = center_pid.update(active_err)
+                    up_speed = center_out
                     turn_cond = (not active[3]) and (not active[0]) and active[7] and (not active[8])
                     next_dir = "DOWN"
 
                 elif move_dir == "DOWN":
                     up_speed = -LINE_SPEED
-                    lr_speed = int(max(-CENTER_MAX, min(CENTER_MAX, line_err_x * CENTER_KP)))
-                    # 下方結束 (BC, BL 皆無線) 且右方有線 (MR)，同時排除整條垂直線往右平移 (not TR)
+                    active_err = strip_err_x
+                    center_out = center_pid.update(active_err)
+                    lr_speed = center_out
                     turn_cond = (not active[7]) and (not active[6]) and active[5] and (not active[2])
                     next_dir = "RIGHT"
 
@@ -482,18 +520,18 @@ def main():
                     if turn_counter != prev_turn_counter:
                         print(f"[TURN CHECK] 偵測到轉角 ({move_dir}->{next_dir}) 累積幀數: {turn_counter}/{TURN_CONFIRM_FRAMES} | 亮格:{active_names}")
                     if turn_counter >= TURN_CONFIRM_FRAMES:
-                        switch_direction(next_dir, active_names, seg_elapsed)
+                        switch_direction(next_dir, active_names, seg_elapsed, center_pid)
                 else:
                     if prev_turn_counter > 0 and turn_counter == 0:
                         print(f"[TURN RESET] 轉角條件中斷 (can_turn={can_turn}, turn_cond={turn_cond}, 亮格={active_names})")
                     turn_counter = 0
                 prev_turn_counter = turn_counter
 
-                status_text = f"S2[{move_dir}] SegT:{seg_elapsed:.1f}/{min_seg_req:.1f}s | YawErr:{yaw_hold_err:+d} | Turn:{turn_counter}/{TURN_CONFIRM_FRAMES}"
+                status_text = f"S2[{move_dir}] StripErr:{active_err:+.0f}px Out:{center_out:+d} | Turn:{turn_counter}/{TURN_CONFIRM_FRAMES}"
                 debug_detail = (
                     f"Dir:{move_dir} SegT:{seg_elapsed:.1f}/{min_seg_req:.1f}s({'可轉' if can_turn else '鎖定'}) | "
-                    f"Grid:{active_names} | LineErr(X:{line_err_x:+.0f}, Y:{line_err_y:+.0f}) | "
-                    f"Yaw:{curr_yaw}°(Err:{yaw_hold_err:+d}°) vgx:{vx} H:{height_cm}cm"
+                    f"Grid:{active_names} | StripErr:{active_err:+.0f}px->Out:{center_out:+d} | "
+                    f"YawErr:{yaw_hold_err:+d}° vgx:{vx} H:{height_cm}cm"
                 )
 
             # ==========================================================
@@ -529,6 +567,10 @@ def main():
                         lr_speed = 12
                     elif move_dir == "LEFT":
                         lr_speed = -12
+                    elif move_dir == "DOWN":
+                        up_speed = -12
+                    elif move_dir == "UP":
+                        up_speed = 12
                     status_text = f"S3: Searching End ID {ARUCO_ID}..."
                     debug_detail = f"S3 Lost ID {ARUCO_ID}, sliding {move_dir} to re-acquire"
 
