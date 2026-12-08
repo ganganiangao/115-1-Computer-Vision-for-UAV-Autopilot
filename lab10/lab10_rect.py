@@ -20,12 +20,13 @@ BLACK_THRESH = 63            # 現場實測二值化門檻
 MORPH_KERNEL = 7             # 現場實測侵蝕/膨脹核大小
 
 LINE_SPEED = 18              # 沿黑線巡航主速度 (建議 15~22)
-CENTER_KP = 0.14             # 九宮格中心質心微調增益 (防止走歪脫線)
+CENTER_KP = 0.18             # 九宮格中心質心微調增益 (提高至 0.18 防止垂直線偏出中央欄)
+CENTER_MAX = 15              # 質心置中修正的最大速度上限
 YAW_HOLD_KP = 1.5            # State 2 維持機身平行牆面的航向鎖定增益
 CELL_FILL_THRESH = 0.08      # 九宮格單格黑線像素佔比門檻
 
-MIN_LEAVE_TIME = 6.0         # 離開起點後，至少飛幾秒才允許再次偵測終點降落
-MIN_SEGMENT_TIME = 1.5       # 每次轉向後，至少飛幾秒才允許偵測下一個轉角
+MIN_LEAVE_TIME = 15.0        # 離開起點後，至少飛幾秒才允許再次偵測終點降落 (整圈約 22~26s)
+MIN_SEGMENT_TIME = 1.8       # 每次轉向後，至少飛幾秒才允許偵測下一個轉角
 TURN_CONFIRM_FRAMES = 5      # 轉角條件需連續成立幾幀才真正轉向
 
 DEBUG_LOG_INTERVAL = 0.35    # 終端機定期印出遙測數據的間隔 (秒)
@@ -40,6 +41,7 @@ current_state = 0
 move_dir = "RIGHT"
 track_start_time = 0.0
 segment_start_time = 0.0
+up_segment_duration = 5.0    # 記錄 UP 段實際飛行秒數，作為 DOWN 段最低飛行時間參考
 turn_counter = 0
 wall_yaw = 0                 # 在 State 1 對齊完成時記錄的正對牆面 IMU 角度
 
@@ -129,8 +131,12 @@ def safe_get(func, default=0):
 
 
 def switch_direction(new_dir, active_names, seg_elapsed):
-    global move_dir, segment_start_time, turn_counter
-    print(f"\n[TURN >>>] {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s | 觸發格子:{active_names}\n")
+    global move_dir, segment_start_time, turn_counter, up_segment_duration
+    if move_dir == "UP" and new_dir == "LEFT":
+        up_segment_duration = seg_elapsed
+        print(f"\n[TURN >>>] {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s (記錄上升基準時間) | 觸發格子:{active_names}\n")
+    else:
+        print(f"\n[TURN >>>] {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s | 觸發格子:{active_names}\n")
     move_dir = new_dir
     segment_start_time = time.time()
     turn_counter = 0
@@ -155,7 +161,7 @@ def keyboard(drone, key):
         current_state = 0
         move_dir = "RIGHT"
         turn_counter = 0
-        print(f"\n[TEST] 地面模擬模式 (Dry-Run): {'開啟 (不需起飛即可測試狀態機)' if dry_run else '關閉'}\n")
+        print(f"\n[TEST] 地面模擬模式 (Dry-Run): {'開啟' if dry_run else '關閉'}\n")
     elif key == ord("r"):
         current_state = 0
         move_dir = "RIGHT"
@@ -176,28 +182,20 @@ def keyboard(drone, key):
         print(f"[MANUAL] Forced back to STATE {current_state}")
     elif key == ord("w"):
         drone.send_rc_control(0, fb_speed, 0, 0)
-        print(f"[MANUAL RC] Forward {fb_speed}")
     elif key == ord("s"):
         drone.send_rc_control(0, -fb_speed, 0, 0)
-        print(f"[MANUAL RC] Back {-fb_speed}")
     elif key == ord("a"):
         drone.send_rc_control(-lf_speed, 0, 0, 0)
-        print(f"[MANUAL RC] Left {-lf_speed}")
     elif key == ord("d"):
         drone.send_rc_control(lf_speed, 0, 0, 0)
-        print(f"[MANUAL RC] Right {lf_speed}")
     elif key == ord("x"):
         drone.send_rc_control(0, 0, ud_speed, 0)
-        print(f"[MANUAL RC] Up {ud_speed}")
     elif key == ord("z"):
         drone.send_rc_control(0, 0, -ud_speed, 0)
-        print(f"[MANUAL RC] Down {-ud_speed}")
     elif key == ord("c"):
         drone.send_rc_control(0, 0, 0, degree)
-        print(f"[MANUAL RC] CW {degree}")
     elif key == ord("v"):
         drone.send_rc_control(0, 0, 0, -degree)
-        print(f"[MANUAL RC] CCW {-degree}")
     elif key == ord("5"):
         print(f"[QUERY] Height:{safe_get(drone.get_height)}cm | ToF:{safe_get(drone.get_distance_tof)}cm | Yaw:{safe_get(drone.get_yaw)}°")
     elif key == ord("6"):
@@ -359,7 +357,6 @@ def main():
             line_mask = preprocess_wall_line(display_frame, corners, thresh_val, morph_size)
             active, active_names, ratios, line_err_x, line_err_y = analyze_nine_grid(line_mask, display_frame)
 
-            # 讀取機身 IMU 與光流狀態供除錯與定距使用
             curr_yaw = safe_get(drone.get_yaw, 0)
             vx = safe_get(drone.get_speed_x, 0)
             vy = safe_get(drone.get_speed_y, 0)
@@ -419,16 +416,18 @@ def main():
                     debug_detail = f"Searching ID {ARUCO_ID} (目前畫面看到 IDs: {detected_list})"
 
             # ==========================================================
-            # State 2: 九宮格追線 + IMU 航向鎖定 + vgx 前後速度阻尼
+            # State 2: 九宮格追線 + IMU 航向鎖定 + 對角防誤判轉角
             # 九宮格索引: 0:TL, 1:TC, 2:TR | 3:ML, 4:MC, 5:MR | 6:BL, 7:BC, 8:BR
             # ==========================================================
             elif current_state == 2:
                 elapsed = now - track_start_time
                 seg_elapsed = now - segment_start_time
-                can_turn = seg_elapsed >= MIN_SEGMENT_TIME
 
-                # 檢查是否繞完一圈回到起點 ArUco ID 2
-                found_end, _, _, ex_err, ey_err, edist, _ = get_marker_pose(
+                # DOWN 段需至少飛滿 UP 段時間的 65%，避免半空中提早右轉
+                min_seg_req = max(MIN_SEGMENT_TIME, up_segment_duration * 0.65) if move_dir == "DOWN" else MIN_SEGMENT_TIME
+                can_turn = seg_elapsed >= min_seg_req
+
+                found_end, _, _, _, _, _, _ = get_marker_pose(
                     corners, ids, ARUCO_ID, MARKER_LENGTH, intrinsic, distortion
                 )
                 if found_end:
@@ -441,37 +440,41 @@ def main():
                         if now - last_debug_print >= DEBUG_LOG_INTERVAL:
                             print(f"[INFO] 看到 ID {ARUCO_ID} 但尚未超過 MIN_LEAVE_TIME ({elapsed:.1f}s < {MIN_LEAVE_TIME}s)，忽略繼續追線")
 
-                # 1. IMU 航向角鎖定：維持機身與牆面平行，避免斜飛撞牆
+                # 1. IMU 航向角鎖定
                 yaw_hold_err = (wall_yaw - curr_yaw + 180) % 360 - 180
                 yaw_speed = -int(max(-20, min(20, yaw_hold_err * YAW_HOLD_KP)))
 
-                # 2. 前後速度阻尼：抑制非預期前後飄移
+                # 2. 前後速度阻尼
                 if abs(vx) >= 1:
                     fwd_speed = int(max(-10, min(10, -vx * 5)))
 
                 turn_cond = False
                 if move_dir == "RIGHT":
                     lr_speed = LINE_SPEED
-                    up_speed = int(max(-12, min(12, line_err_y * CENTER_KP)))
-                    turn_cond = (not active[5]) and (active[1] or active[2])
+                    up_speed = int(max(-CENTER_MAX, min(CENTER_MAX, line_err_y * CENTER_KP)))
+                    # 右側結束 (MR, BR 皆無線) 且上方有線 (TC)，同時排除整條線往上平移 (not TL)
+                    turn_cond = (not active[5]) and (not active[8]) and active[1] and (not active[0])
                     next_dir = "UP"
 
                 elif move_dir == "UP":
                     up_speed = LINE_SPEED
-                    lr_speed = int(max(-12, min(12, line_err_x * CENTER_KP)))
-                    turn_cond = (not active[1]) and (active[3] or active[0])
+                    lr_speed = int(max(-CENTER_MAX, min(CENTER_MAX, line_err_x * CENTER_KP)))
+                    # 上方結束 (TC, TR 皆無線) 且左方有線 (ML)，同時排除整條線往左平移 (not BL)
+                    turn_cond = (not active[1]) and (not active[2]) and active[3] and (not active[6])
                     next_dir = "LEFT"
 
                 elif move_dir == "LEFT":
                     lr_speed = -LINE_SPEED
-                    up_speed = int(max(-12, min(12, line_err_y * CENTER_KP)))
-                    turn_cond = (not active[3]) and (active[7] or active[6])
+                    up_speed = int(max(-CENTER_MAX, min(CENTER_MAX, line_err_y * CENTER_KP)))
+                    # 左側結束 (ML, TL 皆無線) 且下方有線 (BC)，同時排除整條線往下平移 (not BR)
+                    turn_cond = (not active[3]) and (not active[0]) and active[7] and (not active[8])
                     next_dir = "DOWN"
 
                 elif move_dir == "DOWN":
                     up_speed = -LINE_SPEED
-                    lr_speed = int(max(-12, min(12, line_err_x * CENTER_KP)))
-                    turn_cond = (not active[7]) and (active[5] or active[8])
+                    lr_speed = int(max(-CENTER_MAX, min(CENTER_MAX, line_err_x * CENTER_KP)))
+                    # 下方結束 (BC, BL 皆無線) 且右方有線 (MR)，同時排除整條垂直線往右平移 (not TR)
+                    turn_cond = (not active[7]) and (not active[6]) and active[5] and (not active[2])
                     next_dir = "RIGHT"
 
                 if can_turn and turn_cond:
@@ -486,11 +489,11 @@ def main():
                     turn_counter = 0
                 prev_turn_counter = turn_counter
 
-                status_text = f"S2[{move_dir}] YawErr:{yaw_hold_err:+d} vgx:{vx} | Turn:{turn_counter}/{TURN_CONFIRM_FRAMES}"
+                status_text = f"S2[{move_dir}] SegT:{seg_elapsed:.1f}/{min_seg_req:.1f}s | YawErr:{yaw_hold_err:+d} | Turn:{turn_counter}/{TURN_CONFIRM_FRAMES}"
                 debug_detail = (
-                    f"Dir:{move_dir} SegT:{seg_elapsed:.1f}s({'可轉' if can_turn else '鎖定'}) | "
+                    f"Dir:{move_dir} SegT:{seg_elapsed:.1f}/{min_seg_req:.1f}s({'可轉' if can_turn else '鎖定'}) | "
                     f"Grid:{active_names} | LineErr(X:{line_err_x:+.0f}, Y:{line_err_y:+.0f}) | "
-                    f"Yaw:{curr_yaw}°(HoldErr:{yaw_hold_err:+d}°) vgx:{vx} vgy:{vy} H:{height_cm}cm"
+                    f"Yaw:{curr_yaw}°(Err:{yaw_hold_err:+d}°) vgx:{vx} H:{height_cm}cm"
                 )
 
             # ==========================================================
@@ -533,15 +536,11 @@ def main():
                 status_text = "S4: Landed. Track Complete!"
                 debug_detail = "Mission Finished (State 4)"
 
-            # ==========================================================
-            # 定期終端機除錯總表印出
-            # ==========================================================
             if now - last_debug_print >= DEBUG_LOG_INTERVAL:
                 last_debug_print = now
                 mode_str = "DRY" if dry_run else ("FLY" if is_flying else "IDL")
                 print(f"[{mode_str}|S{current_state}] {debug_detail} => RC(LR:{lr_speed:+d}, FB:{fwd_speed:+d}, UD:{up_speed:+d}, YAW:{-yaw_speed:+d})")
 
-            # HUD 資訊疊加
             mode_tag = "DRY-RUN" if dry_run else ("FLYING" if is_flying else "IDLE")
             cv2.putText(display_frame, f"[{mode_tag}] State: {current_state} | Dir: {move_dir} | Active: {','.join(active_names)}",
                         (15, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (255, 200, 0), 2)
