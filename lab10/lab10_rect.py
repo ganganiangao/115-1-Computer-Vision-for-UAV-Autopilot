@@ -31,7 +31,7 @@ BAND_EMPTY_THRESH = 0.025    # 整排邊帶 (三格合併) 低於此值才算「
 
 MIN_LEAVE_TIME = 16.0        # 離開起點後，至少飛幾秒才允許再次偵測終點降落
 MIN_SEGMENT_TIME = 2.8       # 每次轉向後，至少飛幾秒才允許偵測下一個轉角
-TURN_CONFIRM_FRAMES = 3      # 降為 3 幀加快反應，避免飛過轉角才數完
+TURN_CONFIRM_FRAMES = 3      # 轉角條件需連續成立幾幀才真正轉向
 LOST_CORNER_FRAMES = 4       # 可轉角後若畫面連續全空幾幀，自動判定已衝過頭並強制轉向
 
 DEBUG_LOG_INTERVAL = 0.35    # 終端機定期印出遙測數據的間隔 (秒)
@@ -470,21 +470,22 @@ def main():
                 elapsed = now - track_start_time
                 seg_elapsed = now - segment_start_time
 
-                min_seg_req = max(MIN_SEGMENT_TIME, up_segment_duration * 0.65) if move_dir == "DOWN" else MIN_SEGMENT_TIME
+                min_seg_req = max(MIN_SEGMENT_TIME, up_segment_duration * 0.55) if move_dir == "DOWN" else MIN_SEGMENT_TIME
                 can_turn = seg_elapsed >= min_seg_req
 
+                # 必須在最後一段 move_dir == "RIGHT" 且總時間超過 MIN_LEAVE_TIME 才判定為終點
                 found_end, _, _, _, _, _, _ = get_marker_pose(
                     corners, ids, ARUCO_ID, MARKER_LENGTH, intrinsic, distortion
                 )
                 if found_end:
-                    if elapsed > MIN_LEAVE_TIME:
-                        print(f"\n[STATE 2 -> 3] 偵測到終點 ArUco ID {ARUCO_ID} (總飛行:{elapsed:.1f}s) -> 進入降落對齊\n")
+                    if move_dir == "RIGHT" and elapsed > MIN_LEAVE_TIME:
+                        print(f"\n[STATE 2 -> 3] 已轉入 RIGHT 並偵測到終點 ArUco ID {ARUCO_ID} (總飛行:{elapsed:.1f}s) -> 進入降落對齊\n")
                         target_reached_counter = 0
                         current_state = 3
                         continue
                     else:
                         if now - last_debug_print >= DEBUG_LOG_INTERVAL:
-                            print(f"[INFO] 看到 ID {ARUCO_ID} 但尚未超過 MIN_LEAVE_TIME ({elapsed:.1f}s < {MIN_LEAVE_TIME}s)，忽略繼續追線")
+                            print(f"[INFO] 看到 ID {ARUCO_ID} 但尚未轉入最後一段 RIGHT (Dir={move_dir}, T={elapsed:.1f}s)，忽略繼續追線")
 
                 # 1. IMU 航向角鎖定
                 yaw_hold_err = (wall_yaw - curr_yaw + 180) % 360 - 180
@@ -519,7 +520,6 @@ def main():
                     active_err = strip_err_y
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
-                    # 移除了 not active[1] and not active[2]，避免來向水平線偏高時擋住轉角
                     turn_cond = (left_band < BAND_EMPTY_THRESH) and (active[7] or active[8])
                     next_dir = "DOWN"
 
@@ -544,7 +544,7 @@ def main():
                     turn_counter = 0
                 prev_turn_counter = turn_counter
 
-                # 衝過頭全空自動補轉 (避免飛過轉角後畫面全空一直往外飛)
+                # 衝過頭全空自動補轉
                 if can_turn and len(active_names) == 0:
                     lost_line_counter += 1
                     if lost_line_counter >= LOST_CORNER_FRAMES:
