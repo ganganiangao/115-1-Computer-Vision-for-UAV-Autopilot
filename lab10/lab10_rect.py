@@ -31,7 +31,8 @@ BAND_EMPTY_THRESH = 0.025    # 整排邊帶 (三格合併) 低於此值才算「
 
 MIN_LEAVE_TIME = 16.0        # 離開起點後，至少飛幾秒才允許再次偵測終點降落
 MIN_SEGMENT_TIME = 2.8       # 每次轉向後，至少飛幾秒才允許偵測下一個轉角
-TURN_CONFIRM_FRAMES = 5      # 轉角條件需連續成立幾幀才真正轉向
+TURN_CONFIRM_FRAMES = 3      # 降為 3 幀加快反應，避免飛過轉角才數完
+LOST_CORNER_FRAMES = 4       # 可轉角後若畫面連續全空幾幀，自動判定已衝過頭並強制轉向
 
 DEBUG_LOG_INTERVAL = 0.35    # 終端機定期印出遙測數據的間隔 (秒)
 
@@ -47,6 +48,7 @@ track_start_time = 0.0
 segment_start_time = 0.0
 up_segment_duration = 6.5    # 記錄 UP 段實際飛行秒數，作為 DOWN 段最低飛行時間參考
 turn_counter = 0
+lost_line_counter = 0
 wall_yaw = 0
 
 CELL_NAMES = ["TL", "TC", "TR", "ML", "MC", "MR", "BL", "BC", "BR"]
@@ -96,7 +98,7 @@ class SimplePID:
 
 
 def async_takeoff(drone):
-    global is_flying, is_busy_cmd, current_state, move_dir, turn_counter
+    global is_flying, is_busy_cmd, current_state, move_dir, turn_counter, lost_line_counter
     if is_busy_cmd or is_flying:
         print(f"[WARN] 忽略起飛指令 (is_busy_cmd={is_busy_cmd}, is_flying={is_flying})")
         return
@@ -105,6 +107,7 @@ def async_takeoff(drone):
         current_state = 0
         move_dir = "RIGHT"
         turn_counter = 0
+        lost_line_counter = 0
         print("[CMD] 發送 takeoff 指令中...")
         drone.takeoff()
         is_flying = True
@@ -141,21 +144,22 @@ def safe_get(func, default=0):
         return default
 
 
-def switch_direction(new_dir, active_names, seg_elapsed, center_pid):
-    global move_dir, segment_start_time, turn_counter, up_segment_duration
+def switch_direction(new_dir, active_names, seg_elapsed, center_pid, reason="轉角偵測"):
+    global move_dir, segment_start_time, turn_counter, lost_line_counter, up_segment_duration
     center_pid.reset()
     if move_dir == "UP" and new_dir == "LEFT" and seg_elapsed >= 4.0:
         up_segment_duration = seg_elapsed
-        print(f"\n[TURN >>>] {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s (更新上升基準時間) | 觸發格子:{active_names}\n")
+        print(f"\n[TURN >>>] ({reason}) {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s (更新上升基準時間) | 亮格:{active_names}\n")
     else:
-        print(f"\n[TURN >>>] {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s | 觸發格子:{active_names}\n")
+        print(f"\n[TURN >>>] ({reason}) {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s | 亮格:{active_names}\n")
     move_dir = new_dir
     segment_start_time = time.time()
     turn_counter = 0
+    lost_line_counter = 0
 
 
 def keyboard(drone, key):
-    global is_flying, dry_run, current_state, move_dir, track_start_time, segment_start_time, turn_counter, wall_yaw
+    global is_flying, dry_run, current_state, move_dir, track_start_time, segment_start_time, turn_counter, lost_line_counter, wall_yaw
     fb_speed = 45
     lf_speed = 45
     ud_speed = 50
@@ -173,11 +177,13 @@ def keyboard(drone, key):
         current_state = 0
         move_dir = "RIGHT"
         turn_counter = 0
+        lost_line_counter = 0
         print(f"\n[TEST] 地面模擬模式 (Dry-Run): {'開啟' if dry_run else '關閉'}\n")
     elif key == ord("r"):
         current_state = 0
         move_dir = "RIGHT"
         turn_counter = 0
+        lost_line_counter = 0
         print("[INFO] State reset to 0, Dir reset to RIGHT")
     elif key == ord("n"):
         current_state += 1
@@ -187,6 +193,7 @@ def keyboard(drone, key):
             segment_start_time = now
             move_dir = "RIGHT"
             turn_counter = 0
+            lost_line_counter = 0
             wall_yaw = safe_get(drone.get_yaw, 0)
         print(f"[MANUAL] Forced jump to STATE {current_state} (wall_yaw={wall_yaw}°)")
     elif key == ord("b"):
@@ -264,8 +271,6 @@ def analyze_nine_grid_and_strips(mask, display_frame):
       0(TL)  1(TC)  2(TR)
       3(ML)  4(MC)  5(MR)
       6(BL)  7(BC)  8(BR)
-    額外回傳四個整排邊帶佔比 (top_band, bottom_band, left_band, right_band)，
-    避免黑線剛好壓在兩格交界線時發生單格門檻漏判。
     """
     h, w = mask.shape
     margin_x = int(w * 0.125)
@@ -300,14 +305,12 @@ def analyze_nine_grid_and_strips(mask, display_frame):
             cv2.putText(display_frame, f"{CELL_NAMES[idx]}:{fill_ratio:.2f}",
                         (x1 + 4, y1 + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
 
-    # 計算四個整排邊帶佔比 (各自為三格的平均值)
     top_band = (ratios[0] + ratios[1] + ratios[2]) / 3.0
     bottom_band = (ratios[6] + ratios[7] + ratios[8]) / 3.0
     left_band = (ratios[0] + ratios[3] + ratios[6]) / 3.0
     right_band = (ratios[2] + ratios[5] + ratios[8]) / 3.0
     bands = (top_band, bottom_band, left_band, right_band)
 
-    # A. 垂直線水平置中用：取畫面「高度中央 1/3、寬度全幅 (0 ~ w)」的橫條
     h_band_y1 = int(h * 0.33)
     h_band_y2 = int(h * 0.67)
     horiz_strip = mask[h_band_y1:h_band_y2, :]
@@ -319,7 +322,6 @@ def analyze_nine_grid_and_strips(mask, display_frame):
         cv2.circle(display_frame, (cx, cy), 6, (255, 255, 0), -1)
         strip_err_x = cx - (w / 2.0)
 
-    # B. 水平線垂直置中用：取畫面「寬度中央 1/3、高度全幅 (0 ~ h)」的直條
     v_band_x1 = int(w * 0.33)
     v_band_x2 = int(w * 0.67)
     vert_strip = mask[:, v_band_x1:v_band_x2]
@@ -335,7 +337,7 @@ def analyze_nine_grid_and_strips(mask, display_frame):
 
 
 def main():
-    global current_state, move_dir, track_start_time, segment_start_time, turn_counter, wall_yaw
+    global current_state, move_dir, track_start_time, segment_start_time, turn_counter, lost_line_counter, wall_yaw
 
     fs = cv2.FileStorage("calibration_result.xml", cv2.FILE_STORAGE_READ)
     intrinsic = fs.getNode("intrinsic").mat()
@@ -447,6 +449,7 @@ def main():
                     if (is_flying or dry_run) and target_reached_counter >= 8:
                         target_reached_counter = 0
                         turn_counter = 0
+                        lost_line_counter = 0
                         x_pid.reset(); y_pid.reset(); z_pid.reset(); yaw_pid.reset(); center_pid.reset()
                         move_dir = "RIGHT"
                         wall_yaw = curr_yaw
@@ -460,7 +463,7 @@ def main():
                     debug_detail = f"Searching ID {ARUCO_ID} (目前畫面看到 IDs: {detected_list})"
 
             # ==========================================================
-            # State 2: 九宮格 + 整排邊帶佔比防誤判轉角
+            # State 2: 九宮格轉角偵測 + 衝過頭自動補轉
             # 九宮格索引: 0:TL, 1:TC, 2:TR | 3:ML, 4:MC, 5:MR | 6:BL, 7:BC, 8:BR
             # ==========================================================
             elif current_state == 2:
@@ -500,8 +503,7 @@ def main():
                     active_err = strip_err_y
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
-                    # 整個右邊帶確實無黑線，且上方(TC/TL)有線、下方(BC/BL)無線
-                    turn_cond = (right_band < BAND_EMPTY_THRESH) and (active[1] or active[0]) and (not active[7]) and (not active[6])
+                    turn_cond = (right_band < BAND_EMPTY_THRESH) and (active[1] or active[0])
                     next_dir = "UP"
 
                 elif move_dir == "UP":
@@ -509,8 +511,7 @@ def main():
                     active_err = strip_err_x
                     center_out = center_pid.update(active_err)
                     lr_speed = center_out
-                    # 整個頂部橫帶確實無黑線 (即使壓在 TL/TC 交界也不會誤判)，且左方(ML/BL)有線、右方(MR/BR)無線
-                    turn_cond = (top_band < BAND_EMPTY_THRESH) and (active[3] or active[6]) and (not active[5]) and (not active[8])
+                    turn_cond = (top_band < BAND_EMPTY_THRESH) and (active[3] or active[6])
                     next_dir = "LEFT"
 
                 elif move_dir == "LEFT":
@@ -518,8 +519,8 @@ def main():
                     active_err = strip_err_y
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
-                    # 整個左邊帶確實無黑線，且下方(BC/BR)有線、上方(TC/TR)無線
-                    turn_cond = (left_band < BAND_EMPTY_THRESH) and (active[7] or active[8]) and (not active[1]) and (not active[2])
+                    # 移除了 not active[1] and not active[2]，避免來向水平線偏高時擋住轉角
+                    turn_cond = (left_band < BAND_EMPTY_THRESH) and (active[7] or active[8])
                     next_dir = "DOWN"
 
                 elif move_dir == "DOWN":
@@ -527,21 +528,29 @@ def main():
                     active_err = strip_err_x
                     center_out = center_pid.update(active_err)
                     lr_speed = center_out
-                    # 整個底部橫帶確實無黑線，且右方(MR/TR)有線、左方(ML/TL)無線
-                    turn_cond = (bottom_band < BAND_EMPTY_THRESH) and (active[5] or active[2]) and (not active[3]) and (not active[0])
+                    turn_cond = (bottom_band < BAND_EMPTY_THRESH) and (active[5] or active[2])
                     next_dir = "RIGHT"
 
+                # 正常轉角偵測
                 if can_turn and turn_cond:
                     turn_counter += 1
                     if turn_counter != prev_turn_counter:
                         print(f"[TURN CHECK] 偵測到轉角 ({move_dir}->{next_dir}) 累積幀數: {turn_counter}/{TURN_CONFIRM_FRAMES} | 亮格:{active_names} | Bands(T:{top_band:.3f},B:{bottom_band:.3f},L:{left_band:.3f},R:{right_band:.3f})")
                     if turn_counter >= TURN_CONFIRM_FRAMES:
-                        switch_direction(next_dir, active_names, seg_elapsed, center_pid)
+                        switch_direction(next_dir, active_names, seg_elapsed, center_pid, reason="轉角偵測")
                 else:
                     if prev_turn_counter > 0 and turn_counter == 0:
                         print(f"[TURN RESET] 轉角條件中斷 (can_turn={can_turn}, turn_cond={turn_cond}, 亮格={active_names})")
                     turn_counter = 0
                 prev_turn_counter = turn_counter
+
+                # 衝過頭全空自動補轉 (避免飛過轉角後畫面全空一直往外飛)
+                if can_turn and len(active_names) == 0:
+                    lost_line_counter += 1
+                    if lost_line_counter >= LOST_CORNER_FRAMES:
+                        switch_direction(next_dir, active_names, seg_elapsed, center_pid, reason="飛過轉角全空補轉")
+                else:
+                    lost_line_counter = 0
 
                 status_text = f"S2[{move_dir}] SegT:{seg_elapsed:.1f}/{min_seg_req:.1f}s | Err:{active_err:+.0f}->{center_out:+d} | Turn:{turn_counter}/{TURN_CONFIRM_FRAMES}"
                 debug_detail = (
