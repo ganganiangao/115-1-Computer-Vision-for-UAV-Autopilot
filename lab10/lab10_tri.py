@@ -19,12 +19,15 @@ WALL_TARGET_DIST = 95.0      # 起飛/降落對準牆上 ArUco 的目標距離 (
 BLACK_THRESH = 63            # 現場實測二值化門檻
 MORPH_KERNEL = 7             # 現場實測侵蝕/膨脹核大小
 
-LINE_SPEED = 17              # 巡線基準速度
-DIAG_UP_PCT = 72             # 斜線段 (UP_RIGHT) 上升速度佔 LINE_SPEED 的百分比 (72% -> UD 約 12, LR 約 17)
-CENTER_KP = 0.075            # 帶狀置中比例增益
+LINE_SPEED = 17              # 垂直 (DOWN) 與水平 (LEFT) 巡線基準速度
+DIAG_LR_SPEED = 16           # 斜線段 (UP_RIGHT) 基礎向右速度
+DIAG_UP_SPEED = 17           # 斜線段 (UP_RIGHT) 基礎上升速度 (高於死區確保穩定爬升)
+DIAG_TARGET_X_PCT = 60       # 上半部帶狀區 (y=15%~42%) 斜線目標 X 位置百分比 (60% 略偏右)
+
+CENTER_KP = 0.080            # 帶狀置中比例增益
 CENTER_KD = 0.040            # 帶狀置中微分阻尼
-CENTER_DEADBAND = 20.0       # 誤差在 ±20 px 內不修正
-CENTER_MAX = 14              # 置中修正最大速度上限
+CENTER_DEADBAND = 18.0       # 誤差在 ±18 px 內不修正
+CENTER_MAX = 12              # 置中修正最大調整量
 
 YAW_HOLD_KP = 1.5            # State 2 維持機身平行牆面的航向鎖定增益
 CELL_FILL_THRESH = 0.08      # 九宮格單格黑線像素佔比門檻
@@ -266,7 +269,7 @@ def preprocess_wall_line(bgr_frame, corners, thresh_val, morph_size):
     return mask
 
 
-def analyze_nine_grid_and_strips(mask, display_frame):
+def analyze_nine_grid_and_strips(mask, display_frame, diag_target_x_pct):
     """
     九宮格索引:
       0(TL)  1(TC)  2(TR)
@@ -312,7 +315,24 @@ def analyze_nine_grid_and_strips(mask, display_frame):
     right_band = (ratios[2] + ratios[5] + ratios[8]) / 3.0
     bands = (top_band, bottom_band, left_band, right_band)
 
-    # 中央橫條：用於垂直線與斜線的水平置中修正
+    # 1. 上半部帶狀區 (y = 15% ~ 42%)：專用於斜線 UP_RIGHT 追蹤，完全避開 ID 4 下方的水平底線
+    u_band_y1 = int(h * 0.15)
+    u_band_y2 = int(h * 0.42)
+    upper_diag_strip = mask[u_band_y1:u_band_y2, :]
+    M_u = cv2.moments(upper_diag_strip)
+    target_diag_x = w * (diag_target_x_pct / 100.0)
+    diag_err_x = 0.0
+    u_mid_y = (u_band_y1 + u_band_y2) // 2
+    # 畫出青色目標基準點
+    cv2.drawMarker(display_frame, (int(target_diag_x), u_mid_y), (255, 255, 0), cv2.MARKER_CROSS, 14, 2)
+    if M_u["m00"] > 0:
+        cx_u = int(M_u["m10"] / M_u["m00"])
+        cy_u = int(M_u["m01"] / M_u["m00"]) + u_band_y1
+        # 畫出黃色實心點代表偵測到的斜線質心
+        cv2.circle(display_frame, (cx_u, cy_u), 6, (0, 255, 255), -1)
+        diag_err_x = cx_u - target_diag_x
+
+    # 2. 中央橫條 (y = 33% ~ 67%)：專用於垂直右側邊 DOWN 水平置中
     h_band_y1 = int(h * 0.33)
     h_band_y2 = int(h * 0.67)
     horiz_strip = mask[h_band_y1:h_band_y2, :]
@@ -320,11 +340,9 @@ def analyze_nine_grid_and_strips(mask, display_frame):
     strip_err_x = 0.0
     if M_h["m00"] > 0:
         cx = int(M_h["m10"] / M_h["m00"])
-        cy = int(M_h["m01"] / M_h["m00"]) + h_band_y1
-        cv2.circle(display_frame, (cx, cy), 6, (255, 255, 0), -1)
         strip_err_x = cx - (w / 2.0)
 
-    # 中央直條：用於水平底線的垂直置中修正
+    # 3. 中央直條 (x = 33% ~ 67%)：專用於水平底線 LEFT 垂直置中
     v_band_x1 = int(w * 0.33)
     v_band_x2 = int(w * 0.67)
     vert_strip = mask[:, v_band_x1:v_band_x2]
@@ -336,7 +354,10 @@ def analyze_nine_grid_and_strips(mask, display_frame):
         cv2.circle(display_frame, (cx, cy), 6, (255, 0, 255), -1)
         strip_err_y = (h / 2.0) - cy
 
-    return active, active_names, ratios, bands, strip_err_x, strip_err_y
+    # 畫面正中央綠色準星 (確認 ID 4 對齊位置)
+    cv2.drawMarker(display_frame, (w // 2, h // 2), (0, 255, 0), cv2.MARKER_CROSS, 18, 1)
+
+    return active, active_names, ratios, bands, diag_err_x, strip_err_x, strip_err_y
 
 
 def main():
@@ -351,8 +372,9 @@ def main():
         print("[ERROR] 無法讀取 calibration_result.xml！")
         return
 
-    x_pid = SimplePID(kp=0.45, ki=0.0, kd=0.05, min_output=10, max_output=25)
-    y_pid = SimplePID(kp=0.65, ki=0.0, kd=0.05, min_output=12, max_output=25)
+    # 提高 x_pid 與 y_pid 增益，確保起點與終點能把 ID 4 精準拉進畫面正中央
+    x_pid = SimplePID(kp=0.55, ki=0.0, kd=0.05, min_output=10, max_output=25)
+    y_pid = SimplePID(kp=0.75, ki=0.0, kd=0.05, min_output=12, max_output=25)
     z_pid = SimplePID(kp=0.85, ki=0.0, kd=0.05, min_output=12, max_output=25)
     yaw_pid = SimplePID(kp=2.0, ki=0.0, kd=0.05, min_output=10, max_output=25)
 
@@ -371,7 +393,7 @@ def main():
     cv2.namedWindow("Tuning")
     cv2.createTrackbar("BlackThresh", "Tuning", BLACK_THRESH, 150, lambda x: None)
     cv2.createTrackbar("MorphKernel", "Tuning", MORPH_KERNEL, 21, lambda x: None)
-    cv2.createTrackbar("DiagUpPct", "Tuning", DIAG_UP_PCT, 120, lambda x: None)
+    cv2.createTrackbar("DiagTargetX", "Tuning", DIAG_TARGET_X_PCT, 85, lambda x: None)
 
     drone = Tello()
     drone.connect()
@@ -404,10 +426,12 @@ def main():
 
             thresh_val = cv2.getTrackbarPos("BlackThresh", "Tuning")
             morph_size = cv2.getTrackbarPos("MorphKernel", "Tuning")
-            diag_up_pct = cv2.getTrackbarPos("DiagUpPct", "Tuning")
+            diag_target_x_pct = max(45, cv2.getTrackbarPos("DiagTargetX", "Tuning"))
 
             line_mask = preprocess_wall_line(display_frame, corners, thresh_val, morph_size)
-            active, active_names, ratios, bands, strip_err_x, strip_err_y = analyze_nine_grid_and_strips(line_mask, display_frame)
+            active, active_names, ratios, bands, diag_err_x, strip_err_x, strip_err_y = analyze_nine_grid_and_strips(
+                line_mask, display_frame, diag_target_x_pct
+            )
             top_band, bottom_band, left_band, right_band = bands
 
             curr_yaw = safe_get(drone.get_yaw, 0)
@@ -419,7 +443,7 @@ def main():
             debug_detail = ""
 
             # ==========================================================
-            # State 0 & 1: 尋找並對準牆上 ArUco ID 4 (三角形左下起點)
+            # State 0 & 1: 尋找並精準將 ID 4 置中於畫面中央
             # ==========================================================
             if current_state in [0, 1]:
                 found, rvec, tvec, x_err, y_err, dist, yaw_deg = get_marker_pose(
@@ -438,21 +462,22 @@ def main():
                     fwd_speed = z_pid.update(z_err)
                     yaw_speed = -yaw_pid.update(yaw_diff)
 
-                    ok_z = abs(z_err) <= 15.0
-                    ok_x = abs(x_err) <= 15.0
-                    ok_y = abs(y_err) <= 15.0
-                    ok_yaw = abs(yaw_diff) <= 15.0
+                    # 收緊對齊門檻，確保 ID 4 精準置中後才開始沿斜線起飛
+                    ok_z = abs(z_err) <= 10.0
+                    ok_x = abs(x_err) <= 7.0
+                    ok_y = abs(y_err) <= 7.0
+                    ok_yaw = abs(yaw_diff) <= 8.0
                     is_aligned = ok_z and ok_x and ok_y and ok_yaw
 
                     target_reached_counter = target_reached_counter + 1 if is_aligned else max(0, target_reached_counter - 1)
-                    status_text = f"S1[Align ID:{ARUCO_ID}] Z:{dist:.0f} X:{x_err:.0f} Y:{y_err:.0f} Yaw:{yaw_diff:.0f} ({target_reached_counter}/8)"
+                    status_text = f"S1[Center ID:{ARUCO_ID}] Z:{dist:.0f} X:{x_err:+.1f} Y:{y_err:+.1f} ({target_reached_counter}/12)"
                     debug_detail = (
                         f"ID4 Found | Dist:{dist:.1f}(err:{z_err:+.1f},{'OK' if ok_z else 'NG'}) "
                         f"X:{x_err:+.1f}({'OK' if ok_x else 'NG'}) Y:{y_err:+.1f}({'OK' if ok_y else 'NG'}) "
-                        f"YawDiff:{yaw_diff:+.1f}({'OK' if ok_yaw else 'NG'}) Cnt:{target_reached_counter}/8"
+                        f"YawDiff:{yaw_diff:+.1f}({'OK' if ok_yaw else 'NG'}) Cnt:{target_reached_counter}/12"
                     )
 
-                    if (is_flying or dry_run) and target_reached_counter >= 8:
+                    if (is_flying or dry_run) and target_reached_counter >= 12:
                         target_reached_counter = 0
                         turn_counter = 0
                         lost_line_counter = 0
@@ -462,7 +487,7 @@ def main():
                         track_start_time = now
                         segment_start_time = now
                         current_state = 2
-                        print(f"\n[STATE 1 -> 2] ArUco ID {ARUCO_ID} 對齊完成！鎖定基準 wall_yaw={wall_yaw}°, 開始沿斜線 UP_RIGHT 追線\n")
+                        print(f"\n[STATE 1 -> 2] ID {ARUCO_ID} 已精準置中！鎖定 wall_yaw={wall_yaw}°, 開始沿斜線 UP_RIGHT 爬升\n")
                 else:
                     detected_list = ids.flatten().tolist() if ids is not None else []
                     status_text = f"S{current_state}: Searching ArUco ID {ARUCO_ID}..."
@@ -470,17 +495,14 @@ def main():
 
             # ==========================================================
             # State 2: 三角形追線 (UP_RIGHT -> DOWN -> LEFT)
-            # 九宮格索引: 0:TL, 1:TC, 2:TR | 3:ML, 4:MC, 5:MR | 6:BL, 7:BC, 8:BR
             # ==========================================================
             elif current_state == 2:
                 elapsed = now - track_start_time
                 seg_elapsed = now - segment_start_time
 
-                # DOWN 段需至少飛滿斜線上升耗時的 50%，避免提早左轉
                 min_seg_req = max(MIN_SEGMENT_TIME, diag_segment_duration * 0.50) if move_dir == "DOWN" else MIN_SEGMENT_TIME
                 can_turn = seg_elapsed >= min_seg_req
 
-                # 必須在最後一段 move_dir == "LEFT" 且總時間超過 MIN_LEAVE_TIME 才判定為終點
                 found_end, _, _, _, _, _, _ = get_marker_pose(
                     corners, ids, ARUCO_ID, MARKER_LENGTH, intrinsic, distortion
                 )
@@ -507,12 +529,14 @@ def main():
                 center_out = 0
 
                 if move_dir == "UP_RIGHT":
-                    # 以固定上升分量搭配水平速度，並用水平質心偏移動態貼合斜線角度
-                    active_err = strip_err_x
+                    # 使用上半部帶狀區誤差 (diag_err_x) 雙向調整斜率：
+                    # 若斜線偏左 (diag_err_x < 0，代表爬升太慢)，自動提高 up_speed 並降低 lr_speed
+                    active_err = diag_err_x
                     center_out = center_pid.update(active_err)
-                    lr_speed = int(max(6, min(26, LINE_SPEED + center_out)))
-                    up_speed = int(max(6, min(22, round(LINE_SPEED * (diag_up_pct / 100.0)))))
-                    # 到達右上頂點：頂部橫帶清空 (斜線已到頂端)，且下方 (BC 或 BR) 出現垂直下降線
+                    lr_speed = int(max(10, min(22, DIAG_LR_SPEED + center_out)))
+                    up_speed = int(max(12, min(22, DIAG_UP_SPEED - center_out)))
+
+                    # 到達右上頂點：頂部橫帶清空，且下方 (BC 或 BR) 出現垂直下降線
                     turn_cond = (top_band < BAND_EMPTY_THRESH) and (active[7] or active[8])
                     next_dir = "DOWN"
 
@@ -521,7 +545,6 @@ def main():
                     active_err = strip_err_x
                     center_out = center_pid.update(active_err)
                     lr_speed = center_out
-                    # 到達右下頂點：底部橫帶清空，且左方 (ML 或 TL) 出現水平回程線
                     turn_cond = (bottom_band < BAND_EMPTY_THRESH) and (active[3] or active[0])
                     next_dir = "LEFT"
 
@@ -533,7 +556,6 @@ def main():
                     turn_cond = False
                     next_dir = "LEFT"
 
-                # 正常轉角偵測 (LEFT 為最後一段，不需再轉彎)
                 if move_dir != "LEFT":
                     if can_turn and turn_cond:
                         turn_counter += 1
@@ -547,7 +569,6 @@ def main():
                         turn_counter = 0
                     prev_turn_counter = turn_counter
 
-                    # 衝過頭全空自動補轉
                     if can_turn and len(active_names) == 0:
                         lost_line_counter += 1
                         if lost_line_counter >= LOST_CORNER_FRAMES:
@@ -563,7 +584,7 @@ def main():
                 )
 
             # ==========================================================
-            # State 3: 看到終點 ArUco ID 4，對準後垂直降落
+            # State 3: 看到終點 ArUco ID 4，精準對準中心後垂直降落
             # ==========================================================
             elif current_state == 3:
                 found, rvec, tvec, x_err, y_err, dist, yaw_deg = get_marker_pose(
@@ -578,9 +599,9 @@ def main():
                     fwd_speed = z_pid.update(z_err)
                     yaw_speed = -yaw_pid.update(yaw_diff)
 
-                    is_centered = (abs(x_err) <= 12.0) and (abs(y_err) <= 12.0)
+                    is_centered = (abs(x_err) <= 8.0) and (abs(y_err) <= 8.0) and (abs(z_err) <= 12.0)
                     target_reached_counter = target_reached_counter + 1 if is_centered else max(0, target_reached_counter - 1)
-                    status_text = f"S3[Align Land ID:{ARUCO_ID}] X:{x_err:.0f} Y:{y_err:.0f} ({target_reached_counter}/10)"
+                    status_text = f"S3[Align Land ID:{ARUCO_ID}] X:{x_err:+.1f} Y:{y_err:+.1f} ({target_reached_counter}/10)"
                     debug_detail = f"End ID4 | Dist:{dist:.1f} X:{x_err:+.1f} Y:{y_err:+.1f} LandCnt:{target_reached_counter}/10"
 
                     if (is_flying or dry_run) and target_reached_counter >= 10:
