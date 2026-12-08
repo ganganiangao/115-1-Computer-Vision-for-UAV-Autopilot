@@ -21,15 +21,16 @@ MORPH_KERNEL = 7             # 現場實測侵蝕/膨脹核大小
 
 LINE_SPEED = 17              # 沿黑線巡航主速度
 CENTER_KP = 0.075            # 帶狀置中比例增益
-CENTER_KD = 0.040            # 帶狀置中微分阻尼 (抑制來回擺盪)
+CENTER_KD = 0.040            # 帶狀置中微分阻尼
 CENTER_DEADBAND = 20.0       # 誤差在 ±20 px 內不修正
-CENTER_MAX = 15              # 提高至 15，讓轉角過衝後能快速把黑線拉回中央
+CENTER_MAX = 15              # 置中修正最大速度上限
 
 YAW_HOLD_KP = 1.5            # State 2 維持機身平行牆面的航向鎖定增益
 CELL_FILL_THRESH = 0.08      # 九宮格單格黑線像素佔比門檻
+BAND_EMPTY_THRESH = 0.025    # 整排邊帶 (三格合併) 低於此值才算「前方線條真正結束」
 
 MIN_LEAVE_TIME = 16.0        # 離開起點後，至少飛幾秒才允許再次偵測終點降落
-MIN_SEGMENT_TIME = 2.2       # 每次轉向後，至少飛幾秒才允許偵測下一個轉角
+MIN_SEGMENT_TIME = 2.8       # 每次轉向後，至少飛幾秒才允許偵測下一個轉角
 TURN_CONFIRM_FRAMES = 5      # 轉角條件需連續成立幾幀才真正轉向
 
 DEBUG_LOG_INTERVAL = 0.35    # 終端機定期印出遙測數據的間隔 (秒)
@@ -263,6 +264,8 @@ def analyze_nine_grid_and_strips(mask, display_frame):
       0(TL)  1(TC)  2(TR)
       3(ML)  4(MC)  5(MR)
       6(BL)  7(BC)  8(BR)
+    額外回傳四個整排邊帶佔比 (top_band, bottom_band, left_band, right_band)，
+    避免黑線剛好壓在兩格交界線時發生單格門檻漏判。
     """
     h, w = mask.shape
     margin_x = int(w * 0.125)
@@ -297,6 +300,13 @@ def analyze_nine_grid_and_strips(mask, display_frame):
             cv2.putText(display_frame, f"{CELL_NAMES[idx]}:{fill_ratio:.2f}",
                         (x1 + 4, y1 + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
 
+    # 計算四個整排邊帶佔比 (各自為三格的平均值)
+    top_band = (ratios[0] + ratios[1] + ratios[2]) / 3.0
+    bottom_band = (ratios[6] + ratios[7] + ratios[8]) / 3.0
+    left_band = (ratios[0] + ratios[3] + ratios[6]) / 3.0
+    right_band = (ratios[2] + ratios[5] + ratios[8]) / 3.0
+    bands = (top_band, bottom_band, left_band, right_band)
+
     # A. 垂直線水平置中用：取畫面「高度中央 1/3、寬度全幅 (0 ~ w)」的橫條
     h_band_y1 = int(h * 0.33)
     h_band_y2 = int(h * 0.67)
@@ -321,7 +331,7 @@ def analyze_nine_grid_and_strips(mask, display_frame):
         cv2.circle(display_frame, (cx, cy), 6, (255, 0, 255), -1)
         strip_err_y = (h / 2.0) - cy
 
-    return active, active_names, ratios, strip_err_x, strip_err_y
+    return active, active_names, ratios, bands, strip_err_x, strip_err_y
 
 
 def main():
@@ -389,7 +399,8 @@ def main():
             thresh_val = cv2.getTrackbarPos("BlackThresh", "Tuning")
             morph_size = cv2.getTrackbarPos("MorphKernel", "Tuning")
             line_mask = preprocess_wall_line(display_frame, corners, thresh_val, morph_size)
-            active, active_names, ratios, strip_err_x, strip_err_y = analyze_nine_grid_and_strips(line_mask, display_frame)
+            active, active_names, ratios, bands, strip_err_x, strip_err_y = analyze_nine_grid_and_strips(line_mask, display_frame)
+            top_band, bottom_band, left_band, right_band = bands
 
             curr_yaw = safe_get(drone.get_yaw, 0)
             vx = safe_get(drone.get_speed_x, 0)
@@ -449,7 +460,7 @@ def main():
                     debug_detail = f"Searching ID {ARUCO_ID} (目前畫面看到 IDs: {detected_list})"
 
             # ==========================================================
-            # State 2: 九宮格轉角偵測 (整排清空 + 中央格確認) + 帶狀 PD 置中
+            # State 2: 九宮格 + 整排邊帶佔比防誤判轉角
             # 九宮格索引: 0:TL, 1:TC, 2:TR | 3:ML, 4:MC, 5:MR | 6:BL, 7:BC, 8:BR
             # ==========================================================
             elif current_state == 2:
@@ -489,9 +500,8 @@ def main():
                     active_err = strip_err_y
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
-                    # 右欄全空 (TR, MR, BR=False)，上方有線 (TC=True)，且中央/左中有線 (MC or ML)
-                    right_col_empty = (not active[2]) and (not active[5]) and (not active[8])
-                    turn_cond = right_col_empty and active[1] and (active[4] or active[3])
+                    # 整個右邊帶確實無黑線，且上方(TC/TL)有線、下方(BC/BL)無線
+                    turn_cond = (right_band < BAND_EMPTY_THRESH) and (active[1] or active[0]) and (not active[7]) and (not active[6])
                     next_dir = "UP"
 
                 elif move_dir == "UP":
@@ -499,9 +509,8 @@ def main():
                     active_err = strip_err_x
                     center_out = center_pid.update(active_err)
                     lr_speed = center_out
-                    # 頂排全空 (TL, TC, TR=False，排除 ['TL','ML'] 誤判)，左中有線 (ML=True)，且中央/中下有線 (MC or BC)
-                    top_row_empty = (not active[0]) and (not active[1]) and (not active[2])
-                    turn_cond = top_row_empty and active[3] and (active[4] or active[7])
+                    # 整個頂部橫帶確實無黑線 (即使壓在 TL/TC 交界也不會誤判)，且左方(ML/BL)有線、右方(MR/BR)無線
+                    turn_cond = (top_band < BAND_EMPTY_THRESH) and (active[3] or active[6]) and (not active[5]) and (not active[8])
                     next_dir = "LEFT"
 
                 elif move_dir == "LEFT":
@@ -509,9 +518,8 @@ def main():
                     active_err = strip_err_y
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
-                    # 左欄全空 (TL, ML, BL=False)，下方有線 (BC=True)，且中央/右中有線 (MC or MR)
-                    left_col_empty = (not active[0]) and (not active[3]) and (not active[6])
-                    turn_cond = left_col_empty and active[7] and (active[4] or active[5])
+                    # 整個左邊帶確實無黑線，且下方(BC/BR)有線、上方(TC/TR)無線
+                    turn_cond = (left_band < BAND_EMPTY_THRESH) and (active[7] or active[8]) and (not active[1]) and (not active[2])
                     next_dir = "DOWN"
 
                 elif move_dir == "DOWN":
@@ -519,15 +527,14 @@ def main():
                     active_err = strip_err_x
                     center_out = center_pid.update(active_err)
                     lr_speed = center_out
-                    # 底排全空 (BL, BC, BR=False)，右中有線 (MR=True)，且中央/中上有線 (MC or TC)
-                    bottom_row_empty = (not active[6]) and (not active[7]) and (not active[8])
-                    turn_cond = bottom_row_empty and active[5] and (active[4] or active[1])
+                    # 整個底部橫帶確實無黑線，且右方(MR/TR)有線、左方(ML/TL)無線
+                    turn_cond = (bottom_band < BAND_EMPTY_THRESH) and (active[5] or active[2]) and (not active[3]) and (not active[0])
                     next_dir = "RIGHT"
 
                 if can_turn and turn_cond:
                     turn_counter += 1
                     if turn_counter != prev_turn_counter:
-                        print(f"[TURN CHECK] 偵測到轉角 ({move_dir}->{next_dir}) 累積幀數: {turn_counter}/{TURN_CONFIRM_FRAMES} | 亮格:{active_names}")
+                        print(f"[TURN CHECK] 偵測到轉角 ({move_dir}->{next_dir}) 累積幀數: {turn_counter}/{TURN_CONFIRM_FRAMES} | 亮格:{active_names} | Bands(T:{top_band:.3f},B:{bottom_band:.3f},L:{left_band:.3f},R:{right_band:.3f})")
                     if turn_counter >= TURN_CONFIRM_FRAMES:
                         switch_direction(next_dir, active_names, seg_elapsed, center_pid)
                 else:
@@ -536,11 +543,11 @@ def main():
                     turn_counter = 0
                 prev_turn_counter = turn_counter
 
-                status_text = f"S2[{move_dir}] StripErr:{active_err:+.0f}px Out:{center_out:+d} | Turn:{turn_counter}/{TURN_CONFIRM_FRAMES}"
+                status_text = f"S2[{move_dir}] SegT:{seg_elapsed:.1f}/{min_seg_req:.1f}s | Err:{active_err:+.0f}->{center_out:+d} | Turn:{turn_counter}/{TURN_CONFIRM_FRAMES}"
                 debug_detail = (
                     f"Dir:{move_dir} SegT:{seg_elapsed:.1f}/{min_seg_req:.1f}s({'可轉' if can_turn else '鎖定'}) | "
-                    f"Grid:{active_names} | StripErr:{active_err:+.0f}px->Out:{center_out:+d} | "
-                    f"YawErr:{yaw_hold_err:+d}° vgx:{vx} H:{height_cm}cm"
+                    f"Grid:{active_names} Bands(T:{top_band:.2f},B:{bottom_band:.2f},L:{left_band:.2f},R:{right_band:.2f}) | "
+                    f"Err:{active_err:+.0f}->Out:{center_out:+d} | YawErr:{yaw_hold_err:+d}° H:{height_cm}cm"
                 )
 
             # ==========================================================
