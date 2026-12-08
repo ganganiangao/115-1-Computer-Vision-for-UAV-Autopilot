@@ -14,13 +14,14 @@ logging.getLogger("djitellopy").setLevel(logging.WARNING)
 # ==========================================
 ARUCO_ID = 2                 # 直線賽道 ArUco ID
 MARKER_LENGTH = 15.0         # ArUco 實際邊長 (cm)
-WALL_TARGET_DIST = 85.0      # 起飛/降落對準牆上 ArUco 的目標距離 (cm)
+WALL_TARGET_DIST = 95.0      # 起飛/降落對準牆上 ArUco 的目標距離 (從 85 提高至 95 cm 增加緩衝)
 
 BLACK_THRESH = 63            # 現場實測二值化門檻
 MORPH_KERNEL = 7             # 現場實測侵蝕/膨脹核大小
 
 LINE_SPEED = 18              # 沿黑線巡航主速度 (建議 15~22)
 CENTER_KP = 0.14             # 九宮格中心質心微調增益 (防止走歪脫線)
+DIST_LINE_KP = 2.2           # 追線時依黑線粗細維持離牆距離的增益 (正值=太近會後退)
 CELL_FILL_THRESH = 0.08      # 九宮格單格黑線像素佔比門檻
 
 MIN_LEAVE_TIME = 6.0         # 離開起點後，至少飛幾秒才允許再次偵測終點降落
@@ -38,11 +39,13 @@ TURN_CONFIRM_FRAMES = 5      # 轉角條件需連續成立幾幀才真正轉向
 
 is_flying = False
 is_busy_cmd = False
+dry_run = False              # 按 [t] 切換地面模擬模式 (不轉馬達測試狀態機)
 current_state = 0
 move_dir = "RIGHT"
 track_start_time = 0.0
 segment_start_time = 0.0
 turn_counter = 0
+target_line_radius = 0.0     # 在 State 1 對齊完成時記錄的黑線基準半徑 (px)
 
 
 class SimplePID:
@@ -125,8 +128,13 @@ def switch_direction(new_dir):
 
 
 def keyboard(drone, key):
-    global is_flying, current_state, move_dir, track_start_time, segment_start_time, turn_counter
-    speed = 40
+    global is_flying, dry_run, current_state, move_dir, track_start_time, segment_start_time, turn_counter
+    # 與 m1.py 完全一致的手動控制速度
+    fb_speed = 45
+    lf_speed = 45
+    ud_speed = 50
+    degree = 45
+
     if key == ord("1"):
         threading.Thread(target=async_takeoff, args=(drone,), daemon=True).start()
     elif key == ord("2"):
@@ -134,6 +142,12 @@ def keyboard(drone, key):
     elif key == ord("3"):
         drone.send_rc_control(0, 0, 0, 0)
         print("[MANUAL] Emergency Hover Stop!")
+    elif key == ord("t"):
+        dry_run = not dry_run
+        current_state = 0
+        move_dir = "RIGHT"
+        turn_counter = 0
+        print(f"[TEST] 地面模擬模式 (Dry-Run): {'開啟' if dry_run else '關閉'}")
     elif key == ord("r"):
         current_state = 0
         move_dir = "RIGHT"
@@ -149,21 +163,21 @@ def keyboard(drone, key):
             turn_counter = 0
         print(f"[MANUAL] Forced jump to STATE {current_state}")
     elif key == ord("w"):
-        drone.send_rc_control(0, speed, 0, 0)
+        drone.send_rc_control(0, fb_speed, 0, 0)
     elif key == ord("s"):
-        drone.send_rc_control(0, -speed, 0, 0)
+        drone.send_rc_control(0, -fb_speed, 0, 0)
     elif key == ord("a"):
-        drone.send_rc_control(-speed, 0, 0, 0)
+        drone.send_rc_control(-lf_speed, 0, 0, 0)
     elif key == ord("d"):
-        drone.send_rc_control(speed, 0, 0, 0)
+        drone.send_rc_control(lf_speed, 0, 0, 0)
     elif key == ord("x"):
-        drone.send_rc_control(0, 0, speed, 0)
+        drone.send_rc_control(0, 0, ud_speed, 0)
     elif key == ord("z"):
-        drone.send_rc_control(0, 0, -speed, 0)
+        drone.send_rc_control(0, 0, -ud_speed, 0)
     elif key == ord("c"):
-        drone.send_rc_control(0, 0, 0, 45)
+        drone.send_rc_control(0, 0, 0, degree)
     elif key == ord("v"):
-        drone.send_rc_control(0, 0, 0, -45)
+        drone.send_rc_control(0, 0, 0, -degree)
 
 
 def get_marker_pose(corners, ids, target_id, marker_length, intrinsic, distortion):
@@ -217,6 +231,7 @@ def analyze_nine_grid(mask, display_frame):
       0(TL)  1(TC)  2(TR)
       3(ML)  4(MC)  5(MR)
       6(BL)  7(BC)  8(BR)
+    同時透過 distanceTransform 計算黑線半徑 (px) 用於離牆距離控制
     """
     h, w = mask.shape
     margin_x = int(w * 0.125)
@@ -255,11 +270,19 @@ def analyze_nine_grid(mask, display_frame):
         err_x = cx - (w / 2.0)
         err_y = (h / 2.0) - cy
 
-    return active, ratios, err_x, err_y
+    # 計算黑線厚度半徑 (取第 95 百分位數避免偶發雜訊點影響)
+    line_radius = 0.0
+    if cv2.countNonZero(roi) > 50:
+        dist_tf = cv2.distanceTransform(roi, cv2.DIST_L2, 5)
+        nonzero_vals = dist_tf[dist_tf > 0]
+        if len(nonzero_vals) > 0:
+            line_radius = float(np.percentile(nonzero_vals, 95))
+
+    return active, ratios, err_x, err_y, line_radius
 
 
 def main():
-    global current_state, move_dir, track_start_time, segment_start_time, turn_counter
+    global current_state, move_dir, track_start_time, segment_start_time, turn_counter, target_line_radius
 
     fs = cv2.FileStorage("calibration_result.xml", cv2.FILE_STORAGE_READ)
     intrinsic = fs.getNode("intrinsic").mat()
@@ -285,7 +308,7 @@ def main():
     drone = Tello()
     drone.connect()
     print(f"[SYSTEM] Tello Connected | Battery: {drone.get_battery()}%")
-    print("快捷鍵: [1]起飛 [2]降落 [3]急停 [r]重置狀態0 [n]跳下一狀態 [ESC]緊降")
+    print("快捷鍵: [1]起飛 [2]降落 [3]急停 [t]地面模擬 [r]重置 [n]跳下一狀態 [ESC]緊降")
     drone.streamon()
     time.sleep(2)
     frame_read = drone.get_frame_read()
@@ -309,7 +332,7 @@ def main():
             thresh_val = cv2.getTrackbarPos("BlackThresh", "Tuning")
             morph_size = cv2.getTrackbarPos("MorphKernel", "Tuning")
             line_mask = preprocess_wall_line(display_frame, corners, thresh_val, morph_size)
-            active, ratios, line_err_x, line_err_y = analyze_nine_grid(line_mask, display_frame)
+            active, ratios, line_err_x, line_err_y, line_radius = analyze_nine_grid(line_mask, display_frame)
 
             lr_speed, fwd_speed, up_speed, yaw_speed = 0, 0, 0, 0
             status_text = "Waiting..."
@@ -332,33 +355,34 @@ def main():
                     lr_speed = x_pid.update(x_err)
                     up_speed = y_pid.update(y_err)
                     fwd_speed = z_pid.update(z_err)
-                    yaw_speed = yaw_pid.update(yaw_diff)
+                    yaw_speed = -yaw_pid.update(yaw_diff)
 
                     is_aligned = (
-                        (abs(z_err) <= 10.0)
-                        and (abs(x_err) <= 10.0)
-                        and (abs(y_err) <= 10.0)
-                        and (abs(yaw_diff) <= 10.0)
+                        (abs(z_err) <= 15.0)
+                        and (abs(x_err) <= 15.0)
+                        and (abs(y_err) <= 15.0)
+                        and (abs(yaw_diff) <= 15.0)
                     )
                     target_reached_counter = target_reached_counter + 1 if is_aligned else max(0, target_reached_counter - 1)
-                    status_text = f"S1[Align ID:{ARUCO_ID}] Dist:{dist:.1f}/{WALL_TARGET_DIST}cm ({target_reached_counter}/15)"
+                    status_text = f"S1[Align] Z:{dist:.0f} X:{x_err:.0f} Y:{y_err:.0f} ({target_reached_counter}/8)"
 
-                    if is_flying and target_reached_counter >= 15:
+                    if (is_flying or dry_run) and target_reached_counter >= 8:
                         target_reached_counter = 0
                         turn_counter = 0
                         x_pid.reset(); y_pid.reset(); z_pid.reset(); yaw_pid.reset()
                         move_dir = "RIGHT"
+                        # 記錄起點離牆 95cm 時的黑線基準半徑 (若當下沒看到線則給預設值 11.0 px)
+                        target_line_radius = line_radius if line_radius > 3.0 else 11.0
                         now = time.time()
                         track_start_time = now
                         segment_start_time = now
                         current_state = 2
-                        print(f"[STATE] ID {ARUCO_ID} 對齊完成 -> 進入 STATE 2 (開始往 RIGHT 追線)")
+                        print(f"[STATE] 對齊完成 -> 進入 STATE 2 (基準線半徑: {target_line_radius:.1f}px)")
                 else:
-                    status_text = f"S0/1: Searching ArUco ID {ARUCO_ID}..."
+                    status_text = f"S{current_state}: Searching ArUco ID {ARUCO_ID}..."
 
             # ==========================================================
-            # State 2: 九宮格追線 (RIGHT -> UP -> LEFT -> DOWN -> RIGHT)
-            # 九宮格索引: 0:TL, 1:TC, 2:TR | 3:ML, 4:MC, 5:MR | 6:BL, 7:BC, 8:BR
+            # State 2: 九宮格追線 + 黑線粗細定距控制
             # ==========================================================
             elif current_state == 2:
                 now = time.time()
@@ -375,6 +399,12 @@ def main():
                     target_reached_counter = 0
                     current_state = 3
                     continue
+
+                # 依黑線半徑維持離牆距離 (設 ±1.5px 死區避免前後抖動)
+                if line_radius > 3.0 and target_line_radius > 0:
+                    rad_err = target_line_radius - line_radius  # 負值代表線變粗(太近) -> 需後退
+                    if abs(rad_err) > 1.5:
+                        fwd_speed = int(max(-16, min(12, rad_err * DIST_LINE_KP)))
 
                 if move_dir == "RIGHT":
                     lr_speed = LINE_SPEED
@@ -420,7 +450,7 @@ def main():
                     else:
                         turn_counter = 0
 
-                status_text = f"S2[Dir:{move_dir}] SegT:{seg_elapsed:.1f}s | TurnCnt:{turn_counter}/{TURN_CONFIRM_FRAMES}"
+                status_text = f"S2[Dir:{move_dir}] Rad:{line_radius:.1f}/{target_line_radius:.1f}px | Turn:{turn_counter}/{TURN_CONFIRM_FRAMES}"
 
             # ==========================================================
             # State 3: 看到終點 ArUco ID 2，對準後垂直降落
@@ -440,10 +470,13 @@ def main():
                     target_reached_counter = target_reached_counter + 1 if is_centered else max(0, target_reached_counter - 1)
                     status_text = f"S3[Align Land ID:{ARUCO_ID}] ({target_reached_counter}/10)"
 
-                    if is_flying and target_reached_counter >= 10:
+                    if (is_flying or dry_run) and target_reached_counter >= 10:
                         current_state = 4
-                        print(f"[STATE] 到達終點 ID {ARUCO_ID}，執行降落！")
-                        threading.Thread(target=async_land, args=(drone,), daemon=True).start()
+                        if dry_run:
+                            print(f"[DRY-RUN] 到達終點 ID {ARUCO_ID}，模擬降落完成！")
+                        else:
+                            print(f"[STATE] 到達終點 ID {ARUCO_ID}，執行降落！")
+                            threading.Thread(target=async_land, args=(drone,), daemon=True).start()
                 else:
                     if move_dir == "RIGHT":
                         lr_speed = 12
@@ -454,7 +487,8 @@ def main():
             elif current_state == 4:
                 status_text = "S4: Landed. Track Complete!"
 
-            cv2.putText(display_frame, f"State: {current_state} | Rect Track (ID {ARUCO_ID}) | Dir: {move_dir}",
+            mode_tag = "DRY-RUN" if dry_run else ("FLYING" if is_flying else "IDLE")
+            cv2.putText(display_frame, f"[{mode_tag}] State: {current_state} | Dir: {move_dir}",
                         (15, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 200, 0), 2)
             cv2.putText(display_frame, status_text,
                         (15, 55), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 0), 2)
@@ -472,7 +506,7 @@ def main():
                     break
                 keyboard(drone, key)
             else:
-                if is_flying and not is_busy_cmd and current_state < 4:
+                if is_flying and not dry_run and not is_busy_cmd and current_state < 4:
                     drone.send_rc_control(lr_speed, fwd_speed, up_speed, -yaw_speed)
 
     except KeyboardInterrupt:
