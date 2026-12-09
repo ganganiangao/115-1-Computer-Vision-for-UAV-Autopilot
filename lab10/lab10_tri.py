@@ -24,10 +24,19 @@ DIAG_UP_SPEED = 13           # 斜線段 (UP_RIGHT) 基準上升速度 (對應�
 DOWN_SPEED = 19              # 右側垂直線下降速度
 LEFT_SPEED = 17              # 底部水平線向左回程速度
 
-CENTER_KP = 0.075            # 帶狀置中比例增益
-CENTER_KD = 0.040            # 帶狀置中微分阻尼
+CENTER_KP = 0.12             # 帶狀置中比例增益 (v2: 0.075 太弱，偏 100px 只給 7)
+CENTER_KD = 0.015            # 帶狀置中微分阻尼 (v2: 0.040 -> 0.015，避免雜訊被 D 項放大)
 CENTER_DEADBAND = 16.0       # 誤差在 ±16 px 內不修正
-CENTER_MAX = 12              # 置中修正最大調整量
+CENTER_MAX = 15              # 置中修正最大調整量 (v2: 12 -> 15)
+
+# v2: 投影找線參數
+LINE_RUN_FILL = 0.6          # 直線/橫線：某欄(列)在帶子裡至少 60% 是白的，才算線真的穿過
+DIAG_STRIP_W = 0.05          # 斜線：在畫面正中央取一條很窄的直條 (畫面寬的 5%) 來量斜線高度
+DIAG_RUN_FILL = 0.4          # 斜線：窄直條裡某一列至少 40% 是白的才算 (斜線每列只蓋住一部分)
+DIAG_MAX_RUN = 0.35          # 斜線：一段連續的列超過畫面高 35% 就不是斜線 (是直的線)，排除
+ERR_SMOOTH = 0.5             # 置中誤差低通濾波 (0=不濾波，越大越平滑但反應越慢)
+CORNER_SLOW = 0.6            # 接近轉角時，前進速度乘上這個比例
+RECENTER_TIME = 0.6          # 剛轉完的前幾秒先用半速，讓置中先把線拉回中間
 
 YAW_HOLD_KP = 1.5            # State 2 維持機身平行牆面的航向鎖定增益
 CELL_FILL_THRESH = 0.08      # 九宮格單格黑線像素佔比門檻
@@ -54,6 +63,12 @@ diag_segment_duration = 5.0  # 記錄 UP_RIGHT 段實際耗時，作為 DOWN 段
 turn_counter = 0
 lost_line_counter = 0
 wall_yaw = 0
+last_diag_y = None           # v2: 上一幀斜線在畫面中央的 y
+last_vline_x = None          # v2: 上一幀直線 (右側往下那段) 的 x
+last_hline_y = None          # v2: 上一幀橫線 (底部往左那段) 的 y
+err_diag_f = 0.0             # v2: 濾波後的誤差
+err_x_f = 0.0
+err_y_f = 0.0
 
 CELL_NAMES = ["TL", "TC", "TR", "ML", "MC", "MR", "BL", "BC", "BR"]
 
@@ -148,9 +163,20 @@ def safe_get(func, default=0):
         return default
 
 
+def reset_line_tracking():
+    global last_diag_y, last_vline_x, last_hline_y, err_diag_f, err_x_f, err_y_f
+    last_diag_y = None
+    last_vline_x = None
+    last_hline_y = None
+    err_diag_f = 0.0
+    err_x_f = 0.0
+    err_y_f = 0.0
+
+
 def switch_direction(new_dir, active_names, seg_elapsed, center_pid, reason="轉角偵測"):
     global move_dir, segment_start_time, turn_counter, lost_line_counter, diag_segment_duration
     center_pid.reset()
+    reset_line_tracking()
     if move_dir == "UP_RIGHT" and new_dir == "DOWN" and seg_elapsed >= 3.0:
         diag_segment_duration = seg_elapsed
         print(f"\n[TURN >>>] ({reason}) {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s (更新斜線基準時間) | 亮格:{active_names}\n")
@@ -199,6 +225,7 @@ def keyboard(drone, key):
             turn_counter = 0
             lost_line_counter = 0
             wall_yaw = safe_get(drone.get_yaw, 0)
+            reset_line_tracking()
         print(f"[MANUAL] Forced jump to STATE {current_state} (wall_yaw={wall_yaw}°)")
     elif key == ord("b"):
         current_state = max(0, current_state - 1)
@@ -269,6 +296,33 @@ def preprocess_wall_line(bgr_frame, corners, thresh_val, morph_size):
     return mask
 
 
+def find_line_in_band(band, axis, prev_pos, fill_ratio=LINE_RUN_FILL, max_run=None, prefer="center"):
+    """v2: 用投影找線，取代重心 (moments)。
+    axis=0: 對每一欄數白點 -> 找「直的線」的 x
+    axis=1: 對每一列數白點 -> 找「橫的線」的 y
+    只有幾乎整條穿過帶子的欄/列才算數，所以轉角的另一段、木紋、雜點都不會把位置拉走。
+    有好幾段候選時，挑最靠近上一幀位置的那段。找不到回傳 None。
+    max_run: 一段連續的欄/列超過這個長度就丟掉 (斜線用來排除直的線)
+    prefer: 沒有上一幀位置時怎麼挑。"center"=最靠近帶子中間，"first"=最上面/最左邊那段
+    """
+    length = band.shape[axis]
+    proj = np.count_nonzero(band, axis=axis)
+    idx = np.flatnonzero(proj >= fill_ratio * length)
+    if idx.size == 0:
+        return None
+    runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
+    if max_run is not None:
+        runs = [r for r in runs if len(r) <= max_run]
+        if not runs:
+            return None
+    centers = [float(r.mean()) for r in runs]
+    if prev_pos is not None:
+        return min(centers, key=lambda c: abs(c - prev_pos))
+    if prefer == "first":
+        return min(centers)
+    return min(centers, key=lambda c: abs(c - len(proj) / 2.0))
+
+
 def analyze_nine_grid_and_strips(mask, display_frame):
     """
     九宮格索引:
@@ -315,44 +369,45 @@ def analyze_nine_grid_and_strips(mask, display_frame):
     right_band = (ratios[2] + ratios[5] + ratios[8]) / 3.0
     bands = (top_band, bottom_band, left_band, right_band)
 
-    # 1. 右上象限方框 (x = 45% ~ 85%, y = 10% ~ 55%)：專用於斜線 UP_RIGHT 高度追蹤
-    u_x1, u_x2 = int(w * 0.45), int(w * 0.85)
-    u_y1, u_y2 = int(h * 0.10), int(h * 0.55)
-    cv2.rectangle(display_frame, (u_x1, u_y1), (u_x2, u_y2), (255, 255, 0), 1)
-    diag_box = mask[u_y1:u_y2, u_x1:u_x2]
-    M_u = cv2.moments(diag_box)
-    target_diag_y = (u_y1 + u_y2) / 2.0
-    diag_err_y = 0.0
-    if M_u["m00"] > 0:
-        cx_u = int(M_u["m10"] / M_u["m00"]) + u_x1
-        cy_u = int(M_u["m01"] / M_u["m00"]) + u_y1
-        cv2.circle(display_frame, (cx_u, cy_u), 6, (0, 255, 255), -1)  # 黃點：斜線追蹤質心
-        diag_err_y = target_diag_y - cy_u  # 正值=線在目標上方(飛太低)->需加速爬升；負值=飛太高->減緩爬升
+    global last_diag_y, last_vline_x, last_hline_y
 
-    # 2. 中央橫條 (y = 33% ~ 67%, 忽略最左側 25%)：專用於垂直右側邊 DOWN 水平置中
+    # 1. 斜線 (UP_RIGHT)：畫面正中央一條很窄的直條，一列一列數，找斜線經過中央時的 y
+    #    斜線在窄條裡每一列只蓋住一部分，所以門檻用 DIAG_RUN_FILL；
+    #    太長的一段 (直的線) 用 DIAG_MAX_RUN 排除；
+    #    第一次找時選最上面那段 (起點附近底線也會經過中央，斜線一定在它上面)
+    sw = max(8, int(w * DIAG_STRIP_W))
+    d_x1 = w // 2 - sw // 2
+    d_x2 = d_x1 + sw
+    cv2.rectangle(display_frame, (d_x1, 0), (d_x2, h - 1), (0, 255, 255), 1)
+    diag_err_y = None
+    dy = find_line_in_band(mask[:, d_x1:d_x2], axis=1, prev_pos=last_diag_y,
+                           fill_ratio=DIAG_RUN_FILL, max_run=int(h * DIAG_MAX_RUN), prefer="first")
+    if dy is not None:
+        last_diag_y = dy
+        diag_err_y = (h / 2.0) - dy      # 正值 = 線在中央上方 (飛太低) -> 加速爬升
+        cv2.circle(display_frame, (w // 2, int(dy)), 6, (0, 255, 255), -1)   # 黃點
+
+    # 2. 直線 (DOWN 以及判斷右上頂點)：中間 1/3 橫條，一欄一欄數，找「整條直穿過」的欄
+    #    斜線、底線在每一欄只佔很少格，不會被當成直線，所以不用再切掉左邊 25%
     h_band_y1 = int(h * 0.33)
     h_band_y2 = int(h * 0.67)
-    left_cut = int(w * 0.25)
-    horiz_strip = mask[h_band_y1:h_band_y2, left_cut:]
-    M_h = cv2.moments(horiz_strip)
-    strip_err_x = 0.0
-    if M_h["m00"] > 0:
-        cx = int(M_h["m10"] / M_h["m00"]) + left_cut
-        cy = int(M_h["m01"] / M_h["m00"]) + h_band_y1
-        cv2.circle(display_frame, (cx, cy), 6, (255, 180, 0), -1)
-        strip_err_x = cx - (w / 2.0)
+    strip_err_x = None
+    vx_ = find_line_in_band(mask[h_band_y1:h_band_y2, :], axis=0, prev_pos=last_vline_x)
+    if vx_ is not None:
+        last_vline_x = vx_
+        strip_err_x = vx_ - (w / 2.0)
+        cv2.circle(display_frame, (int(vx_), (h_band_y1 + h_band_y2) // 2), 6, (255, 180, 0), -1)  # 藍點
 
-    # 3. 中央直條 (x = 33% ~ 67%)：專用於水平底線 LEFT 垂直置中
+    # 3. 橫線 (LEFT 以及判斷右下轉角)：中間 1/3 直條，一列一列數，找「整條橫穿過」的列
+    #    往左飛時上方的斜線也會進到這個直條，但每一列只佔一小段，不會把位置往上拉
     v_band_x1 = int(w * 0.33)
     v_band_x2 = int(w * 0.67)
-    vert_strip = mask[:, v_band_x1:v_band_x2]
-    M_v = cv2.moments(vert_strip)
-    strip_err_y = 0.0
-    if M_v["m00"] > 0:
-        cx = int(M_v["m10"] / M_v["m00"]) + v_band_x1
-        cy = int(M_v["m01"] / M_v["m00"])
-        cv2.circle(display_frame, (cx, cy), 6, (255, 0, 255), -1)
-        strip_err_y = (h / 2.0) - cy
+    strip_err_y = None
+    hy = find_line_in_band(mask[:, v_band_x1:v_band_x2], axis=1, prev_pos=last_hline_y)
+    if hy is not None:
+        last_hline_y = hy
+        strip_err_y = (h / 2.0) - hy
+        cv2.circle(display_frame, ((v_band_x1 + v_band_x2) // 2, int(hy)), 6, (255, 0, 255), -1)  # 粉紅點
 
     cv2.drawMarker(display_frame, (w // 2, h // 2), (0, 255, 0), cv2.MARKER_CROSS, 18, 1)
 
@@ -361,6 +416,7 @@ def analyze_nine_grid_and_strips(mask, display_frame):
 
 def main():
     global current_state, move_dir, track_start_time, segment_start_time, turn_counter, lost_line_counter, wall_yaw
+    global err_diag_f, err_x_f, err_y_f
 
     fs = cv2.FileStorage("calibration_result.xml", cv2.FILE_STORAGE_READ)
     intrinsic = fs.getNode("intrinsic").mat()
@@ -484,6 +540,7 @@ def main():
                         track_start_time = now
                         segment_start_time = now
                         current_state = 2
+                        reset_line_tracking()
                         print(f"\n[STATE 1 -> 2] ID {ARUCO_ID} 已精準置中！鎖定 wall_yaw={wall_yaw}°, 開始沿斜線 UP_RIGHT 爬升\n")
                 else:
                     detected_list = ids.flatten().tolist() if ids is not None else []
@@ -525,36 +582,69 @@ def main():
                 active_err = 0.0
                 center_out = 0
 
-                if move_dir == "UP_RIGHT":
-                    # 保持穩定向右速度 (DIAG_LR_SPEED=20) 確保完整飛到最右側頂點，
-                    # 僅根據右上象限方框內的斜線垂直高度誤差 (diag_err_y) 微調上升速度
-                    active_err = diag_err_y
-                    center_out = center_pid.update(active_err)
-                    lr_speed = DIAG_LR_SPEED
-                    up_speed = int(max(8, min(20, diag_up_base + center_out)))
+                # v2: 誤差低通濾波；這一幀找不到線就沿用上一次的值，不會突然歸零
+                if diag_err_y is not None:
+                    err_diag_f = ERR_SMOOTH * err_diag_f + (1 - ERR_SMOOTH) * diag_err_y
+                if strip_err_x is not None:
+                    err_x_f = ERR_SMOOTH * err_x_f + (1 - ERR_SMOOTH) * strip_err_x
+                if strip_err_y is not None:
+                    err_y_f = ERR_SMOOTH * err_y_f + (1 - ERR_SMOOTH) * strip_err_y
 
-                    # 到達右上頂點：頂部橫帶清空，且下方 (BC/BR/BL) 出現垂直下降線，或已飛過右邊界 (R空、L有線)
+                # v2: 前進速度倍率：剛轉完半速；快到轉角時減速
+                if move_dir == "UP_RIGHT":
+                    near_corner = (strip_err_x is not None) or (right_band < BAND_EMPTY_THRESH * 2)
+                elif move_dir == "DOWN":
+                    near_corner = bottom_band < BAND_EMPTY_THRESH * 2
+                else:
+                    near_corner = False
+                if seg_elapsed < RECENTER_TIME:
+                    spd = 0.5
+                elif can_turn and near_corner:
+                    spd = CORNER_SLOW
+                else:
+                    spd = 1.0
+
+                if move_dir == "UP_RIGHT":
+                    # 向右速度固定，只用「斜線經過畫面中央的高度」微調上升速度
+                    active_err = err_diag_f
+                    center_out = center_pid.update(active_err)
+                    lr_speed = int(DIAG_LR_SPEED * spd)
+                    up_speed = int(max(6, min(25, diag_up_base + center_out)) * spd)
+
+                    # v2 頂點判斷：中間橫條出現「整條直穿過」的直線 (往下那段)，而且右邊整排沒線
+                    #   -> 線在這裡轉往下了。不必等上排清空，也不必等衝過頭線跑到左邊才轉
+                    vertex_v2 = (strip_err_x is not None) and (right_band < BAND_EMPTY_THRESH)
                     vertex_reached = (top_band < BAND_EMPTY_THRESH) and (active[7] or active[8] or active[6])
                     slight_overshoot = (right_band < 0.015) and (top_band < 0.03) and (active[3] or active[6])
-                    turn_cond = vertex_reached or slight_overshoot
+                    turn_cond = vertex_v2 or vertex_reached or slight_overshoot
                     next_dir = "DOWN"
 
                 elif move_dir == "DOWN":
-                    up_speed = -DOWN_SPEED
-                    active_err = strip_err_x
+                    up_speed = -int(DOWN_SPEED * spd)
+                    active_err = err_x_f
                     center_out = center_pid.update(active_err)
-                    # 限制向左修正幅度，避免被左側斜線拉去切捷徑
-                    lr_speed = int(max(-6, min(14, center_out)))
-                    turn_cond = (bottom_band < BAND_EMPTY_THRESH) and (active[3] or active[4] or active[0])
+                    # v2: 投影不會把斜線當成直線，左右修正不用再限制成 -6 ~ 14
+                    lr_speed = center_out
+                    # 右下轉角：下面整排沒線，且出現往左的橫線 (投影找到橫線，或 ML/MC/TL 亮)
+                    turn_cond = (bottom_band < BAND_EMPTY_THRESH) and (
+                        (strip_err_y is not None) or active[3] or active[4] or active[0])
                     next_dir = "LEFT"
 
                 elif move_dir == "LEFT":
-                    lr_speed = -LEFT_SPEED
-                    active_err = strip_err_y
+                    lr_speed = -int(LEFT_SPEED * spd)
+                    active_err = err_y_f
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
                     turn_cond = False
                     next_dir = "LEFT"
+
+                # v2: 正在確認轉角時先停止側向修正，避免被轉角拉偏
+                if can_turn and turn_cond:
+                    if move_dir == "UP_RIGHT":
+                        up_speed = int(diag_up_base * spd)
+                    elif move_dir == "DOWN":
+                        lr_speed = 0
+                    center_out = 0
 
                 if move_dir != "LEFT":
                     if can_turn and turn_cond:
