@@ -21,13 +21,14 @@ BLACK_THRESH = 63            # 現場實測二值化門檻
 MORPH_KERNEL = 7             # 現場實測侵蝕/膨脹核大小
 
 LINE_SPEED = 17              # 沿黑線巡航主速度
+# Center PID 的參數控制，包括 Kp、Kd、Max、Deadband
 CENTER_KP = 0.075            # 帶狀置中比例增益
 CENTER_KD = 0.040            # 帶狀置中微分阻尼
 CENTER_DEADBAND = 20.0       # 誤差在 ±20 px 內不修正
 CENTER_MAX = 15              # 置中修正最大速度上限
 
 YAW_HOLD_KP = 1.5            # State 2 維持機身平行牆面的航向鎖定增益
-CELL_FILL_THRESH = 0.08      # 九宮格單格黑線像素佔比門檻
+CELL_FILL_THRESH = 0.08      # 九宮格單格黑線像素佔比門檻，佔比 ≥ 8% 才算亮
 BAND_EMPTY_THRESH = 0.025    # 整排邊帶 (三格合併) 低於此值才算「前方線條真正結束」
 
 MIN_LEAVE_TIME = 16.0        # 離開起點後，至少飛幾秒才允許再次偵測終點降落
@@ -291,16 +292,28 @@ def analyze_nine_grid_and_strips(mask, display_frame):
       6(BL)  7(BC)  8(BR)
     """
     h, w = mask.shape
-    margin_x = int(w * 0.125)
-    margin_y = int(h * 0.125)
+    # 步驟 1：切出九宮格
+        # 以 Tello 960×720 的畫面為例：
+        # 左右各留 120 px、上下各留 90 px，
+        # 中間 720×540 的區域切成 3×3，每格 240×180
+        # 留邊界是因為畫面最外圈容易有鏡頭畸變和雜訊，不拿來判斷
+        # //3 除不盡的零頭（最多 2 px）會被忽略，不影響結果。
+    margin_x = int(w * 0.125)    # 左右各留 12.5%
+    margin_y = int(h * 0.125)    # 上下各留 12.5%
     roi_w = w - 2 * margin_x
     roi_h = h - 2 * margin_y
+    # cw: cell width	一格的寬度（像素）
+    # ch: cell height	一格的高度（像素）
     cw, ch = roi_w // 3, roi_h // 3
 
     ratios = []
     active = []
     active_names = []
 
+    # 步驟 2：逐格算黑線佔比（雙層迴圈）
+    # 九宮格是 3 列 × 3 行。要走過每一格：
+    # 外層 for r in range(3)：一列一列往下走（上 → 中 → 下）
+    # 內層 for c in range(3)：在同一列裡由左往右走（左 → 中 → 右）
     for r in range(3):
         for c in range(3):
             idx = r * 3 + c
@@ -309,26 +322,32 @@ def analyze_nine_grid_and_strips(mask, display_frame):
             x2 = x1 + cw
             y2 = y1 + ch
 
-            cell = mask[y1:y2, x1:x2]
-            fill_ratio = cv2.countNonZero(cell) / float(cw * ch)
-            is_on = fill_ratio >= CELL_FILL_THRESH
+            cell = mask[y1:y2, x1:x2]                               # 切出這一格
+            fill_ratio = cv2.countNonZero(cell) / float(cw * ch)    # 算黑線佔比：白色像素數 / 格子面積  
+            is_on = fill_ratio >= CELL_FILL_THRESH                  # 佔比 ≥ 8% 才算亮
             ratios.append(fill_ratio)
             active.append(is_on)
             if is_on:
                 active_names.append(CELL_NAMES[idx])
 
+            # 畫框：亮格紅色粗框，暗格灰色細框，再標上「名稱:佔比」
             color = (0, 0, 255) if is_on else (120, 120, 120)
             thickness = 2 if is_on else 1
             cv2.rectangle(display_frame, (x1, y1), (x2, y2), color, thickness)
             cv2.putText(display_frame, f"{CELL_NAMES[idx]}:{fill_ratio:.2f}",
                         (x1 + 4, y1 + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
 
+    # 步驟 3：算四條邊帶 
+    # [   上   ]     ﹇ ﹇ ﹇
+    # [        ]     左    右
+    # [   下   ]     ﹈ ﹈ ﹈
     top_band = (ratios[0] + ratios[1] + ratios[2]) / 3.0
     bottom_band = (ratios[6] + ratios[7] + ratios[8]) / 3.0
     left_band = (ratios[0] + ratios[3] + ratios[6]) / 3.0
     right_band = (ratios[2] + ratios[5] + ratios[8]) / 3.0
     bands = (top_band, bottom_band, left_band, right_band)
 
+    # 步驟 4：水平帶質心 → strip_err_x = (畫面中心 - cx) 的 error，目標是控制水平置中
     h_band_y1 = int(h * 0.33)
     h_band_y2 = int(h * 0.67)
     horiz_strip = mask[h_band_y1:h_band_y2, :]
@@ -340,6 +359,7 @@ def analyze_nine_grid_and_strips(mask, display_frame):
         cv2.circle(display_frame, (cx, cy), 6, (255, 255, 0), -1)
         strip_err_x = cx - (w / 2.0)
 
+    # 步驟 5：垂直帶質心 → strip_err_y = (畫面中心 - cy) 的 error，目標是控制垂直置中
     v_band_x1 = int(w * 0.33)
     v_band_x2 = int(w * 0.67)
     vert_strip = mask[:, v_band_x1:v_band_x2]
@@ -433,7 +453,8 @@ def main():
             # 黑線影像分析
             # preprocess_wall_line()：把畫面變成「黑線是白色、其他是黑色」的遮罩
             # analyze_nine_grid_and_strips()：從遮罩算出後面判斷要用的數字
-            line_mask = preprocess_wall_line(display_frame, corners, thresh_val, morph_size)
+            line_mask = preprocess_wall_line(display_frame, corners, thresh_val, morph_size)        # line_mask 是一張單通道的黑白影像，大小跟相機畫面一樣，只是少了顏色通道 
+            # ex. line_mask shape=(720, 960) 每個像素只有兩種值，255 代表黑線（白色），0 代表背景（黑色）
             active, active_names, ratios, bands, strip_err_x, strip_err_y = analyze_nine_grid_and_strips(line_mask, display_frame)
             top_band, bottom_band, left_band, right_band = bands
 
