@@ -15,6 +15,7 @@ logging.getLogger("djitellopy").setLevel(logging.WARNING)
 ARUCO_ID = 2                 # 直線賽道 ArUco ID
 MARKER_LENGTH = 15.0         # ArUco 實際邊長 (cm)
 WALL_TARGET_DIST = 95.0      # 起飛/降落對準牆上 ArUco 的目標距離 (cm)
+ARUCO_CONFIRM_FRAMES = 30    # 對齊需連續達標幾幀才算成功
 
 BLACK_THRESH = 63            # 現場實測二值化門檻
 MORPH_KERNEL = 7             # 現場實測侵蝕/膨脹核大小
@@ -455,33 +456,47 @@ def main():
                 )
                 if found:
                     if current_state == 0:
+                        current_state = 1
+                        target_reached_counter = 0
                         print(f"\n[STATE 0 -> 1] 偵測到 ArUco ID {ARUCO_ID} | 初始距離:{dist:.1f}cm | X:{x_err:.1f} | Y:{y_err:.1f}")
-                    current_state = 1
+                    
                     aruco.drawAxis(display_frame, intrinsic, distortion, rvec, tvec, 10)
                     z_err = dist - WALL_TARGET_DIST
                     yaw_diff = (yaw_deg - 180 + 180) % 360 - 180
 
+                    # PID 四軸聯動：將 4 個誤差丟給對應的 PID
+                    # 算出此幀的左右平移速度（lr_speed）、升降速度（up_speed）、前進速度（fwd_speed）與自轉速度（yaw_speed）
                     lr_speed = x_pid.update(x_err)
                     up_speed = y_pid.update(y_err)
                     fwd_speed = z_pid.update(z_err)
                     yaw_speed = -yaw_pid.update(yaw_diff)
 
-                    ok_z = abs(z_err) <= 15.0
-                    ok_x = abs(x_err) <= 15.0
-                    ok_y = abs(y_err) <= 15.0
-                    ok_yaw = abs(yaw_diff) <= 15.0
-                    is_aligned = ok_z and ok_x and ok_y and ok_yaw
+                    z_tolerance = 7.5
+                    x_tolerance = 15.0
+                    y_tolerance = 15.0
+                    yaw_tolerance = 8.0
 
-                    target_reached_counter = target_reached_counter + 1 if is_aligned else max(0, target_reached_counter - 1)
-                    status_text = f"S1[Align] Z:{dist:.0f} X:{x_err:.0f} Y:{y_err:.0f} Yaw:{yaw_diff:.0f} ({target_reached_counter}/8)"
-                    debug_detail = (
-                        f"ID2 Found | Dist:{dist:.1f}(err:{z_err:+.1f},{'OK' if ok_z else 'NG'}) "
-                        f"X:{x_err:+.1f}({'OK' if ok_x else 'NG'}) Y:{y_err:+.1f}({'OK' if ok_y else 'NG'}) "
-                        f"YawDiff:{yaw_diff:+.1f}({'OK' if ok_yaw else 'NG'}) Cnt:{target_reached_counter}/8"
+                    is_in_range = (
+                        (abs(z_err) <= z_tolerance) and
+                        (abs(x_err) <= x_tolerance) and
+                        (abs(y_err) <= y_tolerance) and
+                        (abs(yaw_diff) <= yaw_tolerance)
                     )
 
-                    if (is_flying or dry_run) and target_reached_counter >= 8:
+                    target_reached_counter = target_reached_counter + 1 if is_in_range else max(0, target_reached_counter - 1)
+                    
+                    status_text = f"S1[Align] Z:{dist:.0f} X:{x_err:.0f} Y:{y_err:.0f} Yaw:{yaw_diff:.0f} ({target_reached_counter}/{ARUCO_CONFIRM_FRAMES})"
+                    debug_detail = (
+                        f"ID2 Found | Dist:{dist:.1f}(err:{z_err:+.1f},{'OK' if abs(z_err) <= z_tolerance else 'NG'}) "
+                        f"X:{x_err:+.1f}({'OK' if abs(x_err) <= x_tolerance else 'NG'}) "
+                        f"Y:{y_err:+.1f}({'OK' if abs(y_err) <= y_tolerance else 'NG'}) "
+                        f"YawDiff:{yaw_diff:+.1f}({'OK' if abs(yaw_diff) <= yaw_tolerance else 'NG'}) Cnt:{target_reached_counter}/{ARUCO_CONFIRM_FRAMES}"
+                    )
+
+                    if (is_flying or dry_run) and target_reached_counter >= ARUCO_CONFIRM_FRAMES:
                         target_reached_counter = 0
+                        current_state = 2
+
                         turn_counter = 0
                         lost_line_counter = 0
                         x_pid.reset(); y_pid.reset(); z_pid.reset(); yaw_pid.reset(); center_pid.reset()
@@ -489,11 +504,13 @@ def main():
                         wall_yaw = curr_yaw
                         track_start_time = now
                         segment_start_time = now
-                        current_state = 2
+                        
                         print(f"\n[STATE 1 -> 2] ArUco ID {ARUCO_ID} 對齊完成！鎖定基準 wall_yaw={wall_yaw}°, 開始往 RIGHT 追線\n")
                 else:
-                    detected_list = ids.flatten().tolist() if ids is not None else []
+                    target_reached_counter = max(0, target_reached_counter - 1)
                     status_text = f"S{current_state}: Searching ArUco ID {ARUCO_ID}..."
+                    #  Debug 資訊
+                    detected_list = ids.flatten().tolist() if ids is not None else []
                     debug_detail = f"Searching ID {ARUCO_ID} (目前畫面看到 IDs: {detected_list})"
 
             # ==========================================================
@@ -611,10 +628,10 @@ def main():
 
                     is_centered = (abs(x_err) <= 12.0) and (abs(y_err) <= 12.0)
                     target_reached_counter = target_reached_counter + 1 if is_centered else max(0, target_reached_counter - 1)
-                    status_text = f"S3[Align Land] X:{x_err:.0f} Y:{y_err:.0f} ({target_reached_counter}/10)"
-                    debug_detail = f"End ID2 | Dist:{dist:.1f} X:{x_err:+.1f} Y:{y_err:+.1f} LandCnt:{target_reached_counter}/10"
+                    status_text = f"S3[Align Land] X:{x_err:.0f} Y:{y_err:.0f} ({target_reached_counter}/{ARUCO_CONFIRM_FRAMES})"
+                    debug_detail = f"End ID2 | Dist:{dist:.1f} X:{x_err:+.1f} Y:{y_err:+.1f} LandCnt:{target_reached_counter}/{ARUCO_CONFIRM_FRAMES}"
 
-                    if (is_flying or dry_run) and target_reached_counter >= 10:
+                    if (is_flying or dry_run) and target_reached_counter >= ARUCO_CONFIRM_FRAMES:
                         current_state = 4
                         if dry_run:
                             print(f"\n[DRY-RUN] 到達終點 ID {ARUCO_ID}，模擬降落完成！\n")
