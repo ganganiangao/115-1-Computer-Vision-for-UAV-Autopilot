@@ -21,7 +21,7 @@ MORPH_KERNEL = 7             # 現場實測侵蝕/膨脹核大小
 
 LINE_SPEED = 17              # 沿黑線巡航主速度
 CENTER_KP = 0.075            # 帶狀置中比例增益
-CENTER_KD = 0.040            # 帶狀置中微分阻尼
+CENTER_KD = 0.015            # 帶狀置中微分阻尼 (v2: 由 0.040 降低，避免雜訊被 D 項放大)
 CENTER_DEADBAND = 20.0       # 誤差在 ±20 px 內不修正
 CENTER_MAX = 15              # 置中修正最大速度上限
 
@@ -33,6 +33,9 @@ MIN_LEAVE_TIME = 16.0        # 離開起點後，至少飛幾秒才允許再次�
 MIN_SEGMENT_TIME = 2.8       # 每次轉向後，至少飛幾秒才允許偵測下一個轉角
 TURN_CONFIRM_FRAMES = 3      # 轉角條件需連續成立幾幀才真正轉向
 LOST_CORNER_FRAMES = 4       # 可轉角後若畫面連續全空幾幀，自動判定已衝過頭並強制轉向
+
+LINE_RUN_FILL = 0.6          # v2: 某一欄/列在中間帶子裡至少要有 60% 是白的，才算「線真的穿過這裡」
+ERR_SMOOTH = 0.5             # v2: 置中誤差低通濾波 (0=不濾波, 越大越平滑但反應越慢)
 
 DEBUG_LOG_INTERVAL = 0.35    # 終端機定期印出遙測數據的間隔 (秒)
 
@@ -50,6 +53,10 @@ up_segment_duration = 6.5    # 記錄 UP 段實際飛行秒數，作為 DOWN 段
 turn_counter = 0
 lost_line_counter = 0
 wall_yaw = 0
+last_line_x = None           # v2: 上一幀追到的線位置，用來在多條候選中挑最近的
+last_line_y = None
+err_x_filt = 0.0
+err_y_filt = 0.0
 
 CELL_NAMES = ["TL", "TC", "TR", "ML", "MC", "MR", "BL", "BC", "BR"]
 
@@ -144,9 +151,18 @@ def safe_get(func, default=0):
         return default
 
 
+def reset_line_tracking():
+    global last_line_x, last_line_y, err_x_filt, err_y_filt
+    last_line_x = None
+    last_line_y = None
+    err_x_filt = 0.0
+    err_y_filt = 0.0
+
+
 def switch_direction(new_dir, active_names, seg_elapsed, center_pid, reason="轉角偵測"):
     global move_dir, segment_start_time, turn_counter, lost_line_counter, up_segment_duration
     center_pid.reset()
+    reset_line_tracking()
     if move_dir == "UP" and new_dir == "LEFT" and seg_elapsed >= 4.0:
         up_segment_duration = seg_elapsed
         print(f"\n[TURN >>>] ({reason}) {move_dir} -> {new_dir} | 本段耗時:{seg_elapsed:.2f}s (更新上升基準時間) | 亮格:{active_names}\n")
@@ -195,6 +211,7 @@ def keyboard(drone, key):
             turn_counter = 0
             lost_line_counter = 0
             wall_yaw = safe_get(drone.get_yaw, 0)
+            reset_line_tracking()
         print(f"[MANUAL] Forced jump to STATE {current_state} (wall_yaw={wall_yaw}°)")
     elif key == ord("b"):
         current_state = max(0, current_state - 1)
@@ -265,6 +282,34 @@ def preprocess_wall_line(bgr_frame, corners, thresh_val, morph_size):
     return mask
 
 
+def find_line_in_band(band, axis, prev_pos, fill_ratio=LINE_RUN_FILL):
+    """v2: 用投影找線，取代重心 (moments)。
+    
+    原本可以看成「先投影，再平均成一個點」點就跑到白線左邊(賽道的黑線左邊)
+    新版是看「哪一欄幾乎整欄都是白的」(整欄幾乎都是賽道的黑線)
+
+
+    九宮格決定往哪個方向飛、什麼時候轉彎
+    
+    投影只負責量線偏了多少，讓無人機保持在線上
+    目的是讓線穿過正中間那一排（或那一欄）。
+    
+    往左右 就會維持在ML MC MR 往上下就會維持TC MC BC
+
+
+    """
+    length = band.shape[axis]   # → 5（帶子高 5 格）
+    proj = np.count_nonzero(band, axis=axis)   # → [1 1 1 1 1 1 5 5 0 0 4 0] 4.4
+                                        #idx   # → [0 1 2 3 4 5 6 7 8 9 10 11]
+    idx = np.flatnonzero(proj >= fill_ratio * length)  # 門檻 0.6×5 = 3 → [6 7 10]   
+    if idx.size == 0:
+        return None
+    runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
+    centers = [float(r.mean()) for r in runs]
+    target = prev_pos if prev_pos is not None else len(proj) / 2.0
+    return min(centers, key=lambda c: abs(c - target))
+
+
 def analyze_nine_grid_and_strips(mask, display_frame):
     """
     九宮格索引:
@@ -311,33 +356,36 @@ def analyze_nine_grid_and_strips(mask, display_frame):
     right_band = (ratios[2] + ratios[5] + ratios[8]) / 3.0
     bands = (top_band, bottom_band, left_band, right_band)
 
+    global last_line_x, last_line_y
+
+    # 青色點 (strip_err_x)：中間橫條裡「直的線」的 x -> UP / DOWN 時用來左右置中
     h_band_y1 = int(h * 0.33)
     h_band_y2 = int(h * 0.67)
     horiz_strip = mask[h_band_y1:h_band_y2, :]
-    M_h = cv2.moments(horiz_strip)
-    strip_err_x = 0.0
-    if M_h["m00"] > 0:
-        cx = int(M_h["m10"] / M_h["m00"])
-        cy = int(M_h["m01"] / M_h["m00"]) + h_band_y1
-        cv2.circle(display_frame, (cx, cy), 6, (255, 255, 0), -1)
-        strip_err_x = cx - (w / 2.0)
+    strip_err_x = None
+    lx = find_line_in_band(horiz_strip, axis=0, prev_pos=last_line_x)
+    if lx is not None:
+        last_line_x = lx
+        strip_err_x = lx - (w / 2.0)
+        cv2.circle(display_frame, (int(lx), (h_band_y1 + h_band_y2) // 2), 6, (255, 255, 0), -1)
 
+    # 粉紅點 (strip_err_y)：中間直條裡「橫的線」的 y -> RIGHT / LEFT 時用來上下置中
     v_band_x1 = int(w * 0.33)
     v_band_x2 = int(w * 0.67)
     vert_strip = mask[:, v_band_x1:v_band_x2]
-    M_v = cv2.moments(vert_strip)
-    strip_err_y = 0.0
-    if M_v["m00"] > 0:
-        cx = int(M_v["m10"] / M_v["m00"]) + v_band_x1
-        cy = int(M_v["m01"] / M_v["m00"])
-        cv2.circle(display_frame, (cx, cy), 6, (255, 0, 255), -1)
-        strip_err_y = (h / 2.0) - cy
+    strip_err_y = None
+    ly = find_line_in_band(vert_strip, axis=1, prev_pos=last_line_y)
+    if ly is not None:
+        last_line_y = ly
+        strip_err_y = (h / 2.0) - ly
+        cv2.circle(display_frame, ((v_band_x1 + v_band_x2) // 2, int(ly)), 6, (255, 0, 255), -1)
 
     return active, active_names, ratios, bands, strip_err_x, strip_err_y
 
 
 def main():
     global current_state, move_dir, track_start_time, segment_start_time, turn_counter, lost_line_counter, wall_yaw
+    global err_x_filt, err_y_filt
 
     fs = cv2.FileStorage("calibration_result.xml", cv2.FILE_STORAGE_READ)
     intrinsic = fs.getNode("intrinsic").mat()
@@ -456,6 +504,7 @@ def main():
                         track_start_time = now
                         segment_start_time = now
                         current_state = 2
+                        reset_line_tracking()
                         print(f"\n[STATE 1 -> 2] ArUco ID {ARUCO_ID} 對齊完成！鎖定基準 wall_yaw={wall_yaw}°, 開始往 RIGHT 追線\n")
                 else:
                     detected_list = ids.flatten().tolist() if ids is not None else []
@@ -499,9 +548,15 @@ def main():
                 active_err = 0.0
                 center_out = 0
 
+                # v2: 置中誤差低通濾波；這一幀找不到線就沿用上次的值，不要突然歸零
+                if strip_err_x is not None:
+                    err_x_filt = ERR_SMOOTH * err_x_filt + (1 - ERR_SMOOTH) * strip_err_x
+                if strip_err_y is not None:
+                    err_y_filt = ERR_SMOOTH * err_y_filt + (1 - ERR_SMOOTH) * strip_err_y
+
                 if move_dir == "RIGHT":
                     lr_speed = LINE_SPEED
-                    active_err = strip_err_y
+                    active_err = err_y_filt
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
                     turn_cond = (right_band < BAND_EMPTY_THRESH) and (active[1] or active[0])
@@ -509,7 +564,7 @@ def main():
 
                 elif move_dir == "UP":
                     up_speed = LINE_SPEED
-                    active_err = strip_err_x
+                    active_err = err_x_filt
                     center_out = center_pid.update(active_err)
                     lr_speed = center_out
                     turn_cond = (top_band < BAND_EMPTY_THRESH) and (active[3] or active[6])
@@ -517,7 +572,7 @@ def main():
 
                 elif move_dir == "LEFT":
                     lr_speed = -LINE_SPEED
-                    active_err = strip_err_y
+                    active_err = err_y_filt
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
                     turn_cond = (left_band < BAND_EMPTY_THRESH) and (active[7] or active[8])
@@ -525,11 +580,19 @@ def main():
 
                 elif move_dir == "DOWN":
                     up_speed = -LINE_SPEED
-                    active_err = strip_err_x
+                    active_err = err_x_filt
                     center_out = center_pid.update(active_err)
                     lr_speed = center_out
                     turn_cond = (bottom_band < BAND_EMPTY_THRESH) and (active[5] or active[2])
                     next_dir = "RIGHT"
+
+                # v2: 正在確認轉角時先停止側向修正，避免被轉角拉偏
+                if can_turn and turn_cond:
+                    if move_dir in ("RIGHT", "LEFT"):
+                        up_speed = 0
+                    else:
+                        lr_speed = 0
+                    center_out = 0
 
                 # 正常轉角偵測
                 if can_turn and turn_cond:
