@@ -1,0 +1,6 @@
+__pycache__/
+*.mp4
+lab9/runs/**/weights/*.pt
+!lab9/runs/**/weights/best.pt
+lab9/data/
+*.cache
