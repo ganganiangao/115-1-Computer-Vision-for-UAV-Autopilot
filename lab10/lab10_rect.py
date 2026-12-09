@@ -20,10 +20,10 @@ BLACK_THRESH = 63            # 現場實測二值化門檻
 MORPH_KERNEL = 7             # 現場實測侵蝕/膨脹核大小
 
 LINE_SPEED = 17              # 沿黑線巡航主速度
-CENTER_KP = 0.075            # 帶狀置中比例增益
+CENTER_KP = 0.12             # 帶狀置中比例增益 (v3: 0.075 太弱，偏 100px 只給 7)
 CENTER_KD = 0.015            # 帶狀置中微分阻尼 (v2: 由 0.040 降低，避免雜訊被 D 項放大)
 CENTER_DEADBAND = 20.0       # 誤差在 ±20 px 內不修正
-CENTER_MAX = 15              # 置中修正最大速度上限
+CENTER_MAX = 20              # 置中修正最大速度上限 (v3: 15 -> 20)
 
 YAW_HOLD_KP = 1.5            # State 2 維持機身平行牆面的航向鎖定增益
 CELL_FILL_THRESH = 0.08      # 九宮格單格黑線像素佔比門檻
@@ -34,6 +34,8 @@ MIN_SEGMENT_TIME = 2.8       # 每次轉向後，至少飛幾秒才允許偵測�
 TURN_CONFIRM_FRAMES = 3      # 轉角條件需連續成立幾幀才真正轉向
 LOST_CORNER_FRAMES = 4       # 可轉角後若畫面連續全空幾幀，自動判定已衝過頭並強制轉向
 
+CORNER_SPEED = 10            # v3: 前方邊帶快要空時 (接近轉角) 降到這個速度，減少衝過頭
+RECENTER_TIME = 0.6          # v3: 剛轉完的前幾秒先用半速，讓側向修正把線拉回中間
 LINE_RUN_FILL = 0.6          # v2: 某一欄/列在中間帶子裡至少要有 60% 是白的，才算「線真的穿過這裡」
 ERR_SMOOTH = 0.5             # v2: 置中誤差低通濾波 (0=不濾波, 越大越平滑但反應越慢)
 
@@ -284,24 +286,14 @@ def preprocess_wall_line(bgr_frame, corners, thresh_val, morph_size):
 
 def find_line_in_band(band, axis, prev_pos, fill_ratio=LINE_RUN_FILL):
     """v2: 用投影找線，取代重心 (moments)。
-    
-    原本可以看成「先投影，再平均成一個點」點就跑到白線左邊(賽道的黑線左邊)
-    新版是看「哪一欄幾乎整欄都是白的」(整欄幾乎都是賽道的黑線)
-
-
-    九宮格決定往哪個方向飛、什麼時候轉彎
-    
-    投影只負責量線偏了多少，讓無人機保持在線上
-    目的是讓線穿過正中間那一排（或那一欄）。
-    
-    往左右 就會維持在ML MC MR 往上下就會維持TC MC BC
-
-
+    axis=0: 對每一欄數白點 -> 找「直的線」的 x
+    axis=1: 對每一列數白點 -> 找「橫的線」的 y
+    只有幾乎整條穿過帶子的欄/列才算數，所以轉角的另一段、木紋、雜點都不會把位置拉走。
+    有好幾段候選時，挑最靠近上一幀位置的那段。找不到回傳 None。
     """
-    length = band.shape[axis]   # → 5（帶子高 5 格）
-    proj = np.count_nonzero(band, axis=axis)   # → [1 1 1 1 1 1 5 5 0 0 4 0] 4.4
-                                        #idx   # → [0 1 2 3 4 5 6 7 8 9 10 11]
-    idx = np.flatnonzero(proj >= fill_ratio * length)  # 門檻 0.6×5 = 3 → [6 7 10]   
+    length = band.shape[axis]
+    proj = np.count_nonzero(band, axis=axis)
+    idx = np.flatnonzero(proj >= fill_ratio * length)
     if idx.size == 0:
         return None
     runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
@@ -548,6 +540,14 @@ def main():
                 active_err = 0.0
                 center_out = 0
 
+                # v3: 依情況調整往前的速度
+                front_band = {"RIGHT": right_band, "UP": top_band, "LEFT": left_band, "DOWN": bottom_band}[move_dir]
+                base = LINE_SPEED
+                if seg_elapsed < RECENTER_TIME:
+                    base = max(8, LINE_SPEED // 2)          # 剛轉完：先慢慢走、把線拉回中間
+                elif can_turn and front_band < BAND_EMPTY_THRESH * 2:
+                    base = CORNER_SPEED                     # 快到轉角：減速
+
                 # v2: 置中誤差低通濾波；這一幀找不到線就沿用上次的值，不要突然歸零
                 if strip_err_x is not None:
                     err_x_filt = ERR_SMOOTH * err_x_filt + (1 - ERR_SMOOTH) * strip_err_x
@@ -555,7 +555,7 @@ def main():
                     err_y_filt = ERR_SMOOTH * err_y_filt + (1 - ERR_SMOOTH) * strip_err_y
 
                 if move_dir == "RIGHT":
-                    lr_speed = LINE_SPEED
+                    lr_speed = base
                     active_err = err_y_filt
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
@@ -563,7 +563,7 @@ def main():
                     next_dir = "UP"
 
                 elif move_dir == "UP":
-                    up_speed = LINE_SPEED
+                    up_speed = base
                     active_err = err_x_filt
                     center_out = center_pid.update(active_err)
                     lr_speed = center_out
@@ -571,7 +571,7 @@ def main():
                     next_dir = "LEFT"
 
                 elif move_dir == "LEFT":
-                    lr_speed = -LINE_SPEED
+                    lr_speed = -base
                     active_err = err_y_filt
                     center_out = center_pid.update(active_err)
                     up_speed = center_out
@@ -579,7 +579,7 @@ def main():
                     next_dir = "DOWN"
 
                 elif move_dir == "DOWN":
-                    up_speed = -LINE_SPEED
+                    up_speed = -base
                     active_err = err_x_filt
                     center_out = center_pid.update(active_err)
                     lr_speed = center_out
