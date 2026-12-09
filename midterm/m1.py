@@ -14,11 +14,12 @@ logging.getLogger("djitellopy").setLevel(logging.WARNING)
 # 賽道參數微調區 (依 EAB06 現場實際高度與距離微調)
 # ==========================================
 # 第一段參數
-ID1_TARGET_DIST = 50.0       # ID 1 目標距離 (cm)
-ID1_BYPASS_RIGHT = 90        # 繞過 ID 1 向右距離 (cm)
+ID1_TARGET_DIST = 70.0       # ID 1 目標距離 (cm)
+ID1_BYPASS_RIGHT = 120        # 繞過 ID 1 向右距離 (cm)
+ID1_BYPASS_FORWARD = 125        # 繞過 ID 1 向前距離 (cm)
 ID2_TARGET_DIST = 115.0      # ID 2 目標距離 (cm)
-ID2_INIT_LEFT = 60           # 看到 ID 2 到位後，先盲左移脫離板子的距離 (cm)
-SCAN_ID0_LEFT_SPEED = -28    # 持續往左找 ID 0 的水平速度 (-100~100)
+ID2_INIT_LEFT = 120           # 看到 ID 2 到位後，先盲左移脫離板子的距離 (cm)
+SCAN_ID0_LEFT_SPEED = 0    # 持續往左找 ID 0 的水平速度 (-100~100)
 
 # 第二段參數 (手持 ID 0)
 ID0_FOLLOW_DIST = 75.0       # 跟隨手持 ID 0 的保持距離 (cm)
@@ -64,7 +65,7 @@ is_flying = False
 current_state = 0
 is_executing_maneuver = False
 
-""" 輕量、具備最低死區補償與量測值微分 (Derivative on Measurement) 的 PID 控制器 """
+""" 輕量且具備最低死區補償的 PID 控制器"""
 class SimplePID:  
     def __init__(self, kp, ki, kd, min_output=12, max_output=28):
         self.kp = kp
@@ -72,45 +73,32 @@ class SimplePID:
         self.kd = kd
         self.min_output = min_output
         self.max_output = max_output
-        self.prev_measurement = None  # 記錄前一次的物理量測值
+        self.prev_error = 0.0
         self.integral = 0.0
         self.prev_time = time.time()
 
     # 在成功轉入下一個狀態時（例如看到 ID 0、ID 3 或 ID 5），執行 .reset() 清空內部累積狀態，確保前一個動作的慣性不干擾新動作
     def reset(self):
-        """狀態切換時清空內部狀態，第一幀不產生任何微分突衝"""
-        self.prev_measurement = None
+        self.prev_error = 0.0
         self.integral = 0.0
         self.prev_time = time.time()
 
-    def update(self, error, measurement=None, custom_max=None):
-        # 防呆：未傳入 measurement 時退回用 error 本身當量測值，避免 None 運算出錯
-        if measurement is None:
-            measurement = error
-
+    def update(self, error, custom_max=None):
         current_time = time.time()
         dt = current_time - self.prev_time
         if dt <= 0.001:
             dt = 0.001
 
-        # 1. 積分計算與抗飽和 (Anti-Windup) 限制積分範圍在 [-50, 50]
         self.integral += error * dt
-        self.integral = max(-50.0, min(50.0, self.integral))
+        # 限制積分飽和
+        self.integral = max(-50.0, min(50.0, self.integral))        # 將積分量限制在 [-50.0, 50.0]，防止長時間偏位過大時積分累積過深，造成目標對準後無人機仍大幅超調（Overshoot）
+        derivative = (error - self.prev_error) / dt
 
-        # 2. 微分項：對量測值微分 (Derivative on Measurement)
-        # 取負號是因為：當量測值增加時，誤差減小，阻尼需產生反向推力抑制速度
-        if self.prev_measurement is None:
-            derivative = 0.0  # 第一幀或 reset 後平滑啟動，消除 Derivative Kick
-        else:
-            derivative = -(measurement - self.prev_measurement) / dt
-
-        self.prev_measurement = measurement
-        self.prev_time = current_time
-
-        # 3. PID 輸出計算
         output = (self.kp * error) + (self.ki * self.integral) + (self.kd * derivative)
 
-        # 4. 最低死區補償 (Deadband Compensation)
+        self.prev_error = error
+        self.prev_time = current_time
+
         # 當空間誤差大於容忍門檻 abs(error) > 3.0，代表系統明確需要修正位置。
         # 若此時算出的 PID 輸出小於最低動作速度 0 < output < min_output
         # 強行將輸出提升至 min_output（正向或負向），確保馬達能產生足夠推力克服靜摩擦力
@@ -120,7 +108,7 @@ class SimplePID:
             elif -self.min_output < output < 0:
                 output = -self.min_output
 
-        # 5. 輸出上限限制與型別轉換
+        # 將速度夾在 [-max_lim, max_lim] 之間
         max_lim = custom_max if custom_max is not None else self.max_output
         return int(max(-max_lim, min(max_lim, output)))
 
@@ -197,7 +185,6 @@ def execute_maneuver(drone, actions, next_state=None):
             time.sleep(0.25)
         except Exception as e:
             print(f"[MANEUVER ERROR] {e}")
-
 
     drone.send_rc_control(0, 0, 0, 0)
     if next_state is not None:
@@ -282,6 +269,8 @@ def get_marker_pose(corners, ids, target_id, marker_length, intrinsic, distortio
         return False, None, None, 0.0, 0.0, 0.0, 0.0
 
     idx = list(flat_ids).index(target_id)
+    # rvec（旋轉向量陣列 Rotation Vector）形狀為 (N, 1, 3)，（N 為畫面中成功辨識出的 Marker 數量）
+    # tvecs（平移向量陣列 Translation Vectors）
     rvecs, tvecs, _ = aruco.estimatePoseSingleMarkers(
         corners, marker_length, intrinsic, distortion
     )
@@ -294,9 +283,7 @@ def get_marker_pose(corners, ids, target_id, marker_length, intrinsic, distortio
 
     R, _ = cv2.Rodrigues(rvec)
     Z_prime = np.dot(R, np.array([0, 0, 1]))
-    # ArUco 的 Z 軸由 marker 指向鏡頭，正對時 Z_prime ≈ (0, 0, -1)
-    # 改為 atan2(Z[0], -Z[2])：正對時 ≈ 0°，機頭偏右 (cw) 為正
-    yaw_deg = math.degrees(math.atan2(Z_prime[0], -Z_prime[2]))
+    yaw_deg = math.degrees(math.atan2(Z_prime[0], Z_prime[2]))
 
     # 回傳是否找到目標（True/False），
     # 以及繪圖與 PID 所需的 4 個直接控制變數：
@@ -317,16 +304,10 @@ def main():
         return
 
     # PID 控制器 (微調提高上限以加快賽道收斂速度)
-    x_pid = SimplePID(kp=0.38, ki=0.0, kd=0.06, min_output=12, max_output=28)
-    y_pid = SimplePID(kp=0.48, ki=0.0, kd=0.05, min_output=15, max_output=28)
-    z_pid = SimplePID(kp=0.40, ki=0.0, kd=0.06, min_output=15, max_output=35)
-    # yaw 誤差修正後為小角度 (0 附近)，kp 需調大才有足夠推力
-    yaw_pid = SimplePID(kp=0.80, ki=0.0, kd=0.05, min_output=10, max_output=30)
-
-    # State 5 跟隨手持 ID 0 專用 PID (加入 ki 消除移動跟隨的落後誤差；SimplePID 積分限制 ±50，ki=0.20 最多貢獻 ±10 速度)
-    x_follow_pid = SimplePID(kp=0.38, ki=0.20, kd=0.06, min_output=12, max_output=35)
-    z_follow_pid = SimplePID(kp=0.40, ki=0.25, kd=0.06, min_output=15, max_output=38)
-    yaw_follow_pid = SimplePID(kp=0.80, ki=0.15, kd=0.05, min_output=10, max_output=35)
+    x_pid = SimplePID(kp=0.5, ki=0.0, kd=0.05, min_output=12, max_output=30)
+    y_pid = SimplePID(kp=0.75, ki=0.0, kd=0.05, min_output=15, max_output=30)
+    z_pid = SimplePID(kp=1.0, ki=0.0, kd=0.05, min_output=15, max_output=30)
+    yaw_pid = SimplePID(kp=2.3, ki=0.0, kd=0.05, min_output=12, max_output=30)
 
     marker_length = 15.0  # cm
     aruco_dict = aruco.getPredefinedDictionary(aruco.DICT_4X4_50)
@@ -337,8 +318,6 @@ def main():
     parameters.adaptiveThreshWinSizeMax = 23
     parameters.adaptiveThreshWinSizeStep = 5
     parameters.minMarkerPerimeterRate = 0.015
-    # 次像素角點精修：大幅降低距離與 yaw 的跳動，提升掃描準確度
-    parameters.cornerRefinementMethod = aruco.CORNER_REFINE_SUBPIX
 
     drone = Tello()
     drone.connect()
@@ -395,20 +374,23 @@ def main():
 
                         aruco.drawAxis(display_frame, intrinsic, distortion, rvec, tvec, 10)
                         z_err = dist - ID1_TARGET_DIST                                          # 誤差計算：前後目標是 50cm，因此深度誤差為 z_err = dist - 50.0
-                        # 同時傳入 error 與實際量測值 (Derivative on Measurement)
-                        lr_speed = x_pid.update(x_err, measurement=x_err)                       # PID 四軸聯動：將 4 個誤差丟給對應的 PID
-                        up_speed = y_pid.update(y_err, measurement=y_err)                       # 算出此幀的左右平移速度（lr_speed）、升降速度（up_speed）、前進速度（fwd_speed）與自轉速度（yaw_speed）
-                        fwd_speed = z_pid.update(z_err, measurement=dist)
-                        yaw_speed = yaw_pid.update(yaw_deg, measurement=yaw_deg)
+                        lr_speed = x_pid.update(x_err)                                          # PID 四軸聯動：將 4 個誤差丟給對應的 PID
+                        up_speed = y_pid.update(y_err)                                          # 算出此幀的左右平移速度（lr_speed）、升降速度（up_speed）、前進速度（fwd_speed）與自轉速度（yaw_speed）
+                        fwd_speed = z_pid.update(z_err)
+                        yaw_speed = yaw_pid.update(yaw_deg)
 
                         z_tolerance = 7.5
                         x_tolerance = 15.0
-                        is_in_range = (abs(z_err) <= z_tolerance) and (abs(x_err) <= x_tolerance)              # 前後距離在 50 ± 7.5 cm 內，左右偏差在 ± 15.0 cm 內（必須居中正對，不能太偏）
+                        yaw_tolerance = 8 # 航向必須正對 (± 8度 避免盲飛撞桌腳)
+                        ## 原本180-yaw_deg的寫法會讓tolerance不成立
+                        yaw_diff = (yaw_deg - 180 + 180) % 360 -180
+
+                        is_in_range = (abs(z_err) <= z_tolerance) and (abs(x_err) <= x_tolerance) and (abs(yaw_diff) <= yaw_tolerance)
                         # 若某幀因為風吹或視角反光稍微出界：只減 1 而不是直接歸零，防止無人機在門檻邊緣頻繁重置而卡關
                         target_reached_counter = target_reached_counter + 1 if is_in_range else max(0, target_reached_counter - 1)
                         status_text = f"S1[ID 1] Dist:{dist:.1f}/{ID1_TARGET_DIST}cm ({target_reached_counter}/4)"
 
-                        if is_flying and target_reached_counter >= 4:
+                        if is_flying and target_reached_counter >= 30:
                             target_reached_counter = 0
                             current_state = 2
 
@@ -423,9 +405,11 @@ def main():
                             actual_right_dist = max(min_safe, min(max_safe, actual_right_dist))
                             
                             print(f"[STATE] ID 1 到位！最後偏差 x_err={x_err:.1f}cm | 動態向右避障 {actual_right_dist}cm")
+                            print(f"[STATE] ID 1 到位！最後偏差 yaw_diff={yaw_diff:.1f}")
                             threading.Thread(
                                 target=execute_maneuver,
-                                args=(drone, [("right", actual_right_dist)], 3),                                            # <-- 這裡的 3 就是 next_state, i.e. current_state = 3
+                                args=(drone, [("right", actual_right_dist),
+                                ("forward", ID1_BYPASS_FORWARD)], 3),                                            # <-- 這裡的 3 就是 next_state, i.e. current_state = 3
                                 daemon=True
                             ).start()
                     else:
@@ -440,18 +424,23 @@ def main():
                     if found:
                         aruco.drawAxis(display_frame, intrinsic, distortion, rvec, tvec, 10)
                         z_err = dist - ID2_TARGET_DIST
-                        lr_speed = x_pid.update(x_err, measurement=x_err)
-                        up_speed = y_pid.update(y_err, measurement=y_err)
-                        fwd_speed = z_pid.update(z_err, measurement=dist)
-                        yaw_speed = yaw_pid.update(yaw_deg, measurement=yaw_deg)
+                        lr_speed = x_pid.update(x_err)
+                        up_speed = y_pid.update(y_err)
+                        fwd_speed = z_pid.update(z_err)
+                        yaw_speed = yaw_pid.update(yaw_deg)
 
                         x_tolerance = 15
                         z_tolerance = 10.0  # 深度容許公差 ±10cm (範圍 105 ~ 125 cm)
-                        is_in_range = (abs(z_err) <= z_tolerance) and (abs(x_err) <= x_tolerance)                                       # 判定條件：前後在 115 ± 10cm 內，且左右在 ±15cm 內
+                        yaw_tolerance = 15 # 航向必須正對 (± 8度 避免盲飛撞桌腳)
+                        ## 原本180-yaw_deg的寫法會讓tolerance不成立
+                        yaw_diff = (yaw_deg - 180 + 180) % 360 -180
+
+                        is_in_range = (abs(z_err) <= z_tolerance) and (abs(x_err) <= x_tolerance) and (abs(yaw_diff) <= yaw_tolerance)
+                                    # 判定條件：前後在 115 ± 10cm 內，且左右在 ±15cm 內
                         target_reached_counter = target_reached_counter + 1 if is_in_range else max(0, target_reached_counter - 1)
                         status_text = f"S3[ID 2] Dist:{dist:.1f}/{ID2_TARGET_DIST}cm ({target_reached_counter}/4)"
 
-                        if is_flying and target_reached_counter >= 4:
+                        if is_flying and target_reached_counter >= 15:
                             target_reached_counter = 0
                             # 加上 reset，防止即將進入 State 4/5 時殘留累積的誤差/積分動量
                             x_pid.reset()
@@ -465,6 +454,7 @@ def main():
                             actual_left_dist = max(min_safe, min(max_safe, actual_left_dist))
 
                             print(f"[STATE] ID 2 到位！最後偏差 x_err={x_err:.1f}cm，動態向左脫離板子 {actual_left_dist}cm")
+                            print(f"[STATE] ID 2 到位！最後偏差 yaw_diff={yaw_diff:.1f}")
                             threading.Thread(
                                 target=execute_maneuver,
                                 args=(drone, [("left", actual_left_dist)], 4),
@@ -486,9 +476,6 @@ def main():
                         y_pid.reset()
                         z_pid.reset()
                         yaw_pid.reset()
-                        x_follow_pid.reset()
-                        z_follow_pid.reset()
-                        yaw_follow_pid.reset()
                         current_state = 5
                     else:
                         lr_speed = SCAN_ID0_LEFT_SPEED
@@ -519,24 +506,17 @@ def main():
                         aruco.drawAxis(display_frame, intrinsic, distortion, rvec, tvec, 10)
                         z_err = dist_0 - ID0_FOLLOW_DIST
 
-                        # 跟隨手持 Marker 時改用帶 ki 的 follow PID，並放大推力上限緊跟人的步伐與轉彎
-                        # 前後/左右軸帶入 measurement，避免手持晃動產生微分突衝
-                        lr_speed = x_follow_pid.update(x_err, measurement=x_err, custom_max=35)
-                        up_speed = y_pid.update(y_err, measurement=y_err, custom_max=28)
-                        fwd_speed = z_follow_pid.update(z_err, measurement=dist_0, custom_max=38)
-                        # 手持 marker 角度不固定，追蹤 marker 所在方位角 (bearing)，繞椅子更順暢
-                        # error = -bearing，量測值為 bearing 本身 (微分作用於實際方位角)
-                        marker_bearing = math.degrees(math.atan2(x_err, dist_0))
-                        yaw_follow_err = -marker_bearing
-                        yaw_speed = yaw_follow_pid.update(yaw_follow_err, measurement=marker_bearing, custom_max=35)
+                        # 跟隨手持 Marker 時放大推力上限，讓無人機能緊跟人的步伐與轉彎
+                        lr_speed = x_pid.update(x_err, custom_max=35)
+                        up_speed = y_pid.update(y_err, custom_max=28)
+                        fwd_speed = z_pid.update(z_err, custom_max=38)
+                        # 手持轉彎時，用橫向誤差輔助 Yaw 轉向，繞椅子更順暢
+                        yaw_combined_err = yaw_deg + (x_err * 0.35)
+                        yaw_speed = yaw_pid.update(yaw_combined_err, custom_max=35)
 
                         status_text = f"S5[Follow ID 0] Dist:{dist_0:.1f}cm (Looking for ID 3)"
                     else:
                         lost_marker_counter += 1
-                        if lost_marker_counter >= 5:
-                            x_follow_pid.reset()
-                            z_follow_pid.reset()
-                            yaw_follow_pid.reset()
                         status_text = f"S5: ID 0 Lost ({lost_marker_counter}) - Hovering..."
 
                 # --- [第三段] State 6: 對準桌緣 ID 3 準備鑽桌底 ---
@@ -547,17 +527,17 @@ def main():
                     if found_3:
                         aruco.drawAxis(display_frame, intrinsic, distortion, rvec, tvec, 10)
                         z_err = dist_3 - ID3_TARGET_DIST
-                        lr_speed = x_pid.update(x_err, measurement=x_err)
-                        up_speed = y_pid.update(y_err, measurement=y_err)
-                        fwd_speed = z_pid.update(z_err, measurement=dist_3)
-                        yaw_speed = yaw_pid.update(yaw_deg, measurement=yaw_deg)
+                        lr_speed = x_pid.update(x_err)
+                        up_speed = y_pid.update(y_err)
+                        fwd_speed = z_pid.update(z_err)
+                        yaw_speed = yaw_pid.update(yaw_deg)
 
                         # 參數設定的重點是 ID3_TARGET_DIST, x_tolerance, z_tolerance, yaw_tolerance 必須彼此搭配，確保可以正對到 ID 3
                         z_tolerance = 15.0   # 深度容許範圍
                         x_tolerance = 15.0   # 水平對齊必須嚴格 (± 8cm 確保進洞居中)
                         yaw_tolerance = 15 # 航向必須正對 (± 8度 避免盲飛撞桌腳)
                         ## 原本180-yaw_deg的寫法會讓tolerance不成立
-                        yaw_diff = yaw_deg  # get_marker_pose 已修正為正對 ≈ 0°
+                        yaw_diff = (yaw_deg - 180 + 180) % 360 -180
 
                         is_in_range = (abs(z_err) <= z_tolerance) and (abs(x_err) <= x_tolerance) and (abs(yaw_diff) <= yaw_tolerance)
                         target_reached_counter = target_reached_counter + 1 if is_in_range else max(0, target_reached_counter - 1)
@@ -601,17 +581,17 @@ def main():
                     if found_4:
                         aruco.drawAxis(display_frame, intrinsic, distortion, rvec, tvec, 10)
                         z_err = dist_4 - ID4_TARGET_DIST
-                        lr_speed = x_pid.update(x_err, measurement=x_err)
-                        up_speed = y_pid.update(y_err, measurement=y_err)
-                        fwd_speed = z_pid.update(z_err, measurement=dist_4)
-                        yaw_speed = yaw_pid.update(yaw_deg, measurement=yaw_deg)
+                        lr_speed = x_pid.update(x_err)
+                        up_speed = y_pid.update(y_err)
+                        fwd_speed = z_pid.update(z_err)
+                        yaw_speed = yaw_pid.update(yaw_deg)
 
                         z_tolerance = 15.0
                         x_tolerance = 15.0
                         yaw_tolerance = 15.0
 
                         ## 原本180-yaw_deg的寫法會讓tolerance不成立
-                        yaw_diff = yaw_deg  # get_marker_pose 已修正為正對 ≈ 0°
+                        yaw_diff = (yaw_deg - 180 + 180) % 360 -180
 
                         is_in_range = (
                             (abs(z_err) <= z_tolerance) and 
@@ -669,17 +649,17 @@ def main():
                     if found_5:
                         aruco.drawAxis(display_frame, intrinsic, distortion, rvec, tvec, 10)
                         z_err = dist_5 - ID5_TARGET_DIST
-                        lr_speed = x_pid.update(x_err, measurement=x_err)
-                        up_speed = y_pid.update(y_err, measurement=y_err)
-                        fwd_speed = z_pid.update(z_err, measurement=dist_5)
-                        yaw_speed = yaw_pid.update(yaw_deg, measurement=yaw_deg)
+                        lr_speed = x_pid.update(x_err)
+                        up_speed = y_pid.update(y_err)
+                        fwd_speed = z_pid.update(z_err)
+                        yaw_speed = yaw_pid.update(yaw_deg)
 
                         z_tolerance = 15.0
                         x_tolerance = 15.0
                         yaw_tolerance = 15.0
 
                         ## 原本180-yaw_deg的寫法會讓tolerance不成立
-                        yaw_diff = yaw_deg  # get_marker_pose 已修正為正對 ≈ 0°
+                        yaw_diff = (yaw_deg - 180 + 180) % 360 -180
 
                         is_in_range = (
                             (abs(z_err) <= z_tolerance) and 
