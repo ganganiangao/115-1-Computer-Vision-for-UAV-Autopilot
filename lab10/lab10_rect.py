@@ -55,7 +55,7 @@ CELL_NAMES = ["TL", "TC", "TR", "ML", "MC", "MR", "BL", "BC", "BR"]
 
 
 class SimplePID:
-    def __init__(self, kp, ki, kd, min_output=10, max_output=25, deadband=3.0):
+    def __init__(self, kp, ki, kd, min_output=12, max_output=28, deadband=3.0):
         self.kp = kp
         self.ki = ki
         self.kd = kd
@@ -158,6 +158,22 @@ def switch_direction(new_dir, active_names, seg_elapsed, center_pid, reason="轉
     lost_line_counter = 0
 
 
+"""
+#  手動控制
+=========================== [ 快捷鍵速查表 ] ===========================
+  【飛行狀態】          【鍵盤佈局對照】              【賽道除錯救援】
+   [1] 起飛                [w] 前進                    [r] 狀態重置為 0
+   [2] 降落        [a] 左移         [d] 右移           [b] 狀態退回上一關
+   [3] 急停懸停            [s] 後退                    [n] 強制跳下一關
+   [ESC] 緊降退出
+  ---------------------------------------------------------------------
+  【高度與轉向】        【狀態查詢】
+   [x] 上升              [5] 查詢高度
+   [z] 下降              [6] 查詢電量
+   [c] 順時針轉 45°(右轉)
+   [v] 逆時針轉 45°(左轉)
+=======================================================================
+"""
 def keyboard(drone, key):
     global is_flying, dry_run, current_state, move_dir, track_start_time, segment_start_time, turn_counter, lost_line_counter, wall_yaw
     fb_speed = 45
@@ -221,6 +237,7 @@ def keyboard(drone, key):
         print(f"[QUERY] Battery:{safe_get(drone.get_battery)}% | Temp:{safe_get(drone.get_temperature)}°C")
 
 
+"""從偵測到的所有 Markers 中精準抽出指定 target_id 的姿態與資訊"""
 def get_marker_pose(corners, ids, target_id, marker_length, intrinsic, distortion):
     if ids is None or len(corners) == 0:
         return False, None, None, 0.0, 0.0, 0.0, 0.0
@@ -348,10 +365,11 @@ def main():
         print("[ERROR] 無法讀取 calibration_result.xml！")
         return
 
-    x_pid = SimplePID(kp=0.45, ki=0.0, kd=0.05, min_output=10, max_output=25)
-    y_pid = SimplePID(kp=0.65, ki=0.0, kd=0.05, min_output=12, max_output=25)
-    z_pid = SimplePID(kp=0.85, ki=0.0, kd=0.05, min_output=12, max_output=25)
-    yaw_pid = SimplePID(kp=2.0, ki=0.0, kd=0.05, min_output=10, max_output=25)
+    # PID 控制器 (微調提高上限以加快賽道收斂速度)
+    x_pid = SimplePID(kp=0.5, ki=0.0, kd=0.05, min_output=12, max_output=30)
+    y_pid = SimplePID(kp=0.75, ki=0.0, kd=0.05, min_output=15, max_output=30)
+    z_pid = SimplePID(kp=1.0, ki=0.0, kd=0.05, min_output=15, max_output=30)
+    yaw_pid = SimplePID(kp=2.3, ki=0.0, kd=0.05, min_output=12, max_output=30)
 
     center_pid = SimplePID(
         kp=CENTER_KP,
@@ -361,9 +379,15 @@ def main():
         max_output=CENTER_MAX,
         deadband=CENTER_DEADBAND
     )
-
+    # marker_length = 15.0  # cm 改到全域變數 MARKER_LENGTH 了
     aruco_dict = aruco.getPredefinedDictionary(aruco.DICT_4X4_50)
+
+    # 強化遠距離 (150cm+) 與移動模糊下的 Marker 偵測率
     parameters = aruco.DetectorParameters_create()
+    parameters.adaptiveThreshWinSizeMin = 3
+    parameters.adaptiveThreshWinSizeMax = 23
+    parameters.adaptiveThreshWinSizeStep = 5
+    parameters.minMarkerPerimeterRate = 0.015
 
     cv2.namedWindow("Tuning")
     cv2.createTrackbar("BlackThresh", "Tuning", BLACK_THRESH, 150, lambda x: None)
@@ -386,6 +410,7 @@ def main():
     try:
         while True:
             now = time.time()
+            """============ 影像擷取與前處理 (Sense) ============"""
             frame = frame_read.frame
             if frame is None:
                 cv2.waitKey(1)
@@ -398,17 +423,26 @@ def main():
             if ids is not None:
                 aruco.drawDetectedMarkers(display_frame, corners, ids)
 
+            # 讀取調參滑桿
+            # 每一幀都去讀「Tuning」視窗上兩個 trackbar 的目前值，所以現場拖動滑桿就會馬上生效，不用重開程式
+            # 初始值是參數區的 BLACK_THRESH 和 MORPH_KERNEL
             thresh_val = cv2.getTrackbarPos("BlackThresh", "Tuning")
             morph_size = cv2.getTrackbarPos("MorphKernel", "Tuning")
+
+            # 黑線影像分析
+            # preprocess_wall_line()：把畫面變成「黑線是白色、其他是黑色」的遮罩
+            # analyze_nine_grid_and_strips()：從遮罩算出後面判斷要用的數字
             line_mask = preprocess_wall_line(display_frame, corners, thresh_val, morph_size)
             active, active_names, ratios, bands, strip_err_x, strip_err_y = analyze_nine_grid_and_strips(line_mask, display_frame)
             top_band, bottom_band, left_band, right_band = bands
 
+            # 讀取飛機狀態
             curr_yaw = safe_get(drone.get_yaw, 0)
             vx = safe_get(drone.get_speed_x, 0)
             height_cm = safe_get(drone.get_height, 0)
 
-            lr_speed, fwd_speed, up_speed, yaw_speed = 0, 0, 0, 0
+            """============ 決策與狀態機運算 (Plan) ============"""
+            lr_speed, fwd_speed, up_speed, yaw_speed = 0, 0, 0, 0  # 速度重置歸零：每一幀一開始先把 lr_speed, fwd_speed, up_speed, yaw_speed 預設為 0
             status_text = "Waiting..."
             debug_detail = ""
 
