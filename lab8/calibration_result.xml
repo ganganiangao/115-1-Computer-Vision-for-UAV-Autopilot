@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<opencv_storage>
+<intrinsic type_id="opencv-matrix">
+  <rows>3</rows>
+  <cols>3</cols>
+  <dt>d</dt>
+  <data>
+    5.8027970399716173e+02 0. 3.2983195077920129e+02 0.
+    5.8061814501690071e+02 2.6237072895734690e+02 0. 0. 1.</data></intrinsic>
+<distortion type_id="opencv-matrix">
+  <rows>1</rows>
+  <cols>5</cols>
+  <dt>d</dt>
+  <data>
+    3.5845393254411315e-02 -3.2839139471053830e-01
+    -3.2356936606905045e-03 2.0433890896879884e-03
+    7.1000840242971719e-01</data></distortion>
+</opencv_storage>
