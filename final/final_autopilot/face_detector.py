@@ -7,7 +7,10 @@ from typing import List, Optional, Tuple
 import cv2
 import numpy as np
 
-import config as cfg
+try:
+    from . import config as cfg
+except ImportError:
+    import config as cfg
 
 
 @dataclass

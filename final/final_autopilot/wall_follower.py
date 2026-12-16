@@ -21,7 +21,10 @@ from typing import Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 
-import config as cfg
+try:
+    from . import config as cfg
+except ImportError:
+    import config as cfg
 
 MATCH_OFFSETS_ARR = np.array(cfg.MATCH_OFFSETS)
 

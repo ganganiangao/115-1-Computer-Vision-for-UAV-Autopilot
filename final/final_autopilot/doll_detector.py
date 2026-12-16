@@ -8,16 +8,20 @@
 """
 
 from dataclasses import dataclass
+import importlib
 import os
 import sys
 import threading
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
 
-import config as cfg
+try:
+    from . import config as cfg
+except ImportError:
+    import config as cfg
 
 
 @dataclass
@@ -58,12 +62,12 @@ class AsyncDollDetector:
         self.available = False
         self.load_error: Optional[str] = None
         self.device = "cpu"
-        self.model = None
+        self.model: Any = None
         self.names: List[str] = []
-        self._letterbox = None
-        self._nms = None
-        self._scale_coords = None
-        self._torch = None
+        self._letterbox: Any = None
+        self._nms: Any = None
+        self._scale_coords: Any = None
+        self._torch: Any = None
 
         self._lock = threading.Lock()
         self._event = threading.Event()
@@ -97,12 +101,15 @@ class AsyncDollDetector:
             sys.path.insert(0, self.yolo_repo_dir)
 
         try:
-            import torch
-            from utils.datasets import letterbox
-            from utils.general import non_max_suppression, scale_coords
+            torch = importlib.import_module("torch")
+            datasets_mod = importlib.import_module("utils.datasets")
+            general_mod = importlib.import_module("utils.general")
             # 確保 models.* 模組在反序列化 best.pt 前可被匯入
-            import models.experimental  # noqa: F401
-            import models.yolo  # noqa: F401
+            importlib.import_module("models.experimental")
+            importlib.import_module("models.yolo")
+            letterbox = getattr(datasets_mod, "letterbox")
+            non_max_suppression = getattr(general_mod, "non_max_suppression")
+            scale_coords = getattr(general_mod, "scale_coords")
         except Exception as e:
             self.load_error = f"缺少 YOLOv7 套件或匯入失敗: {e}"
             print(f"[YOLO][ERROR] {self.load_error}")
@@ -132,6 +139,8 @@ class AsyncDollDetector:
                     m.inplace = True
                 elif cls_name == "Upsample":
                     m.recompute_scale_factor = None
+                elif cls_name == "Conv":
+                    m._non_persistent_buffers_set = set()
 
             self._torch = torch
             self.model = model
@@ -171,6 +180,14 @@ class AsyncDollDetector:
         self._event.set()
 
     def _infer_one(self, frame_bgr: np.ndarray) -> Tuple[List[DollDetection], float]:
+        if (
+            self._torch is None
+            or self.model is None
+            or self._letterbox is None
+            or self._nms is None
+            or self._scale_coords is None
+        ):
+            return [], 0.0
         t0 = time.time()
         img = self._letterbox(frame_bgr, (self.img_size, self.img_size), stride=64, auto=True)[0]
         # 訓練時使用 RGB（同 lab9_video.py）

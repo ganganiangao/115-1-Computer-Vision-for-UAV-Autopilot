@@ -9,7 +9,10 @@ import importlib
 import os
 import sys
 
-import config as cfg
+try:
+    from . import config as cfg
+except ImportError:
+    import config as cfg
 
 
 REQUIRED_MODULES = [
@@ -88,7 +91,10 @@ def main():
     if not missing and os.path.exists(cfg.YOLO_WEIGHTS):
         print("-" * 72)
         print("[TEST] 實測在 CPU 上載入 best.pt 並暖機推論...")
-        from doll_detector import AsyncDollDetector
+        try:
+            from .doll_detector import AsyncDollDetector
+        except ImportError:
+            from doll_detector import AsyncDollDetector
         det = AsyncDollDetector(enabled=True)
         if det.available:
             print(f"[OK]   YOLOv7 CPU 載入成功！類別: {det.names}")

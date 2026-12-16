@@ -45,19 +45,34 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
-import config as cfg
-from doll_detector import AsyncDollDetector
-from face_detector import FaceDetector
-from final_recorder import FinalDebugRecorder
-from wall_follower import (
-    AstraLineFollower,
-    centerlines,
-    estimate_line_width,
-    extract_markers_2d,
-    get_fork_arms_for_route,
-    make_work_mask,
-    preprocess_wall_line,
-)
+try:
+    from . import config as cfg
+    from .doll_detector import AsyncDollDetector
+    from .face_detector import FaceDetector
+    from .final_recorder import FinalDebugRecorder
+    from .wall_follower import (
+        AstraLineFollower,
+        centerlines,
+        estimate_line_width,
+        extract_markers_2d,
+        get_fork_arms_for_route,
+        make_work_mask,
+        preprocess_wall_line,
+    )
+except ImportError:
+    import config as cfg
+    from doll_detector import AsyncDollDetector
+    from face_detector import FaceDetector
+    from final_recorder import FinalDebugRecorder
+    from wall_follower import (
+        AstraLineFollower,
+        centerlines,
+        estimate_line_width,
+        extract_markers_2d,
+        get_fork_arms_for_route,
+        make_work_mask,
+        preprocess_wall_line,
+    )
 
 logging.getLogger("djitellopy").setLevel(logging.WARNING)
 
