@@ -1,0 +1,15 @@
+[REC] 實驗資料夾: c:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-0059_final_v1_offline_replay
+[REC] 錄製影片檔: c:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-0059_final_v1_offline_replay\run_final_v1_offline_replay_20261217_005924.mp4
+[REC] 寫入遙測檔: c:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-0059_final_v1_offline_replay\run_final_v1_offline_replay_20261217_005924.csv
+[REC] 終端機日誌: c:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-0059_final_v1_offline_replay\run_final_v1_offline_replay_20261217_005924_terminal.log
+[REPLAY SUMMARY] acute_corner_910_1010 (gingerbread): frames=101, unknown_fork=0, blocked_frames=1
+[REPLAY SUMMARY] left_seam_2300_2340 (gingerbread): frames=41, unknown_fork=0, blocked_frames=0
+[REPLAY SUMMARY] snorlax_forks_sample (snorlax): frames=16, unknown_fork=0, blocked_frames=0
+==============================================================================
+[REC] 實驗記錄完成！共 158 幀 (掉幀: 0, 時長: 2.5s)
+[REC] 資料夾: c:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-0059_final_v1_offline_replay
+[REC] 影片檔: c:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-0059_final_v1_offline_replay\run_final_v1_offline_replay_20261217_005924.mp4
+[REC] 遙測檔: c:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-0059_final_v1_offline_replay\run_final_v1_offline_replay_20261217_005924.csv
+[REC] 終端機: c:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-0059_final_v1_offline_replay\run_final_v1_offline_replay_20261217_005924_terminal.log
+[REC] 除錯檔: c:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-0059_final_v1_offline_replay\fix.md
+==============================================================================

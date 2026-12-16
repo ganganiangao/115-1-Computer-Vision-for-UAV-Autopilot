@@ -1,0 +1,7 @@
+# 鎖定 uav conda 環境既有核心套件版本，防止 pip 自動升級破壞 OpenCV 4.4 / djitellopy
+numpy==1.26.4
+opencv-python==4.4.0.46
+opencv-contrib-python==4.4.0.46
+pillow==11.3.0
+djitellopy==2.5.0
+av==15.1.0

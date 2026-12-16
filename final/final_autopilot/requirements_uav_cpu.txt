@@ -1,0 +1,14 @@
+# uav conda 環境 (Python 3.9, 無 CUDA) 執行 Final 所需補齊的 YOLOv7 依賴套件
+# 請搭配 uav_constraints.txt 安裝，避免覆蓋 numpy==1.26.4 與 opencv-contrib-python==4.4.0.46：
+#
+#   conda activate uav
+#   pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu -c final_autopilot/uav_constraints.txt
+#   pip install -r final_autopilot/requirements_uav_cpu.txt -c final_autopilot/uav_constraints.txt
+#
+PyYAML>=6.0,<7.0
+scipy>=1.10.0,<1.14.0
+matplotlib>=3.7.0,<3.10.0
+pandas>=2.0.0,<2.3.0
+seaborn>=0.12.0,<0.14.0
+requests>=2.31.0,<3.0.0
+tqdm>=4.65.0,<5.0.0
