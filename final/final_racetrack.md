@@ -201,7 +201,7 @@
 
 | 項目 | 現況 |
 |---|---|
-| 相機校正 | 用 `lab11/calibration_result.xml`（fx≈930，符合 Tello 960×720）。**不能用** `lab8/` 那份（fx≈580，是 webcam 的） |
+| 相機校正 | 用 `final/assets/calibration_result.xml`（複製自 `lab11/`，fx≈930，符合 Tello 960×720）。**不能用** `lab8/` 那份（fx≈580，是 webcam 的） |
 | YOLO 模型 | `lab9/runs/train/yolov7-lab09/weights/best.pt`，類別為 `Snorlax`、`gingerbread man`。`lab9.py` 載入的是另一個權重，要以 `lab9_video.py` 的流程為準 |
 | YOLO 輸入尺寸 | 訓練與預設都是 1280。用 `demo.mp4` 抽 40 幀，有偵測到娃娃的幀數：640 → 35、1280 → 37，**640 看起來堪用**，但 demo 不是 Tello 畫面，需實測 |
 | FPS | 飛行筆電沒有 NVIDIA GPU，輸入 640 時約 11 FPS [確認]。YOLO 放背景執行緒且只在兩個階段啟動，主控制迴圈不等推論結果 |
@@ -304,4 +304,4 @@
 1. 環境與娃娃模型（已完成）。
 2. 寫程式，用模擬與 `--dry-run` 在地上驗證（Lab11 的影片不在這台機器上）。
 3. 現場分段試飛：先第二段（30 分，且已有基礎），再第一、三、四段，最後全程串接。
-4. 每次飛行後在該次資料夾寫 `fix.md`，每次修改各做一個 commit，不 push。
+4. 每次飛行後在該次資料夾寫 `fix.md`，每次修改後只 `git add` 並提供 commit 訊息，由你自行 commit 與 push。

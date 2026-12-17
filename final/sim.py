@@ -66,8 +66,7 @@ def load(name):
 
 def face_tex():
     """A4 照片：戴眼鏡的正面人臉，臉寬約 15cm。"""
-    img = cv2.imread(os.path.join(cfg.ROOT, "lab8", "test.jpg"))
-    crop = img[395:395 + 350, 510:510 + 247]        # 臉在裁切範圍內約佔一半寬
+    crop = load("face.jpg")                         # 裁自 lab8/test.jpg，臉約佔一半寬
     return cv2.resize(crop, (210 * 1, 297 * 1), interpolation=cv2.INTER_AREA)    # 10px/cm
 
 

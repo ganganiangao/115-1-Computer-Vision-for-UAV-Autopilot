@@ -45,7 +45,7 @@ class App:
             self.dist = np.zeros((1, 5))            # 模擬畫面沒有鏡頭畸變
         self.rec = Recorder(args.name, link.now, args.results)
         print(f"[MAIN] 模式 {'模擬' if args.sim else 'DRY-RUN' if args.dry_run else '實飛'} | OpenCV {cv2.__version__}")
-        params = {k: v for k, v in vars(cfg).items() if k.isupper() and k not in ("HERE", "ROOT")}
+        params = {k: v for k, v in vars(cfg).items() if k.isupper() and k not in ("HERE", "ASSETS")}
         print(f"[CONFIG] {params}")                 # 之後看紀錄時才知道這次用的參數
         self.find_markers = MarkerDetector(self.k, self.dist)
         self.find_faces = FaceDetector(self.k)

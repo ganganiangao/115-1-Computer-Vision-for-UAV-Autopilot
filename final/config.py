@@ -5,11 +5,11 @@
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ASSETS = os.path.join(HERE, "assets")        # 飛行需要的檔案都在 final/ 內，可以單獨複製這個資料夾
 
 # ---------------------------------------------------------------- 檔案
-CALIBRATION = os.path.join(ROOT, "lab11", "calibration_result.xml")   # Tello 960x720，不可換成 lab8 的
-FACE_CASCADE = os.path.join(ROOT, "lab8", "haarcascade_frontalface_default.xml")
+CALIBRATION = os.path.join(ASSETS, "calibration_result.xml")   # 來自 lab11 (Tello 960x720)，不可換成 lab8 的
+FACE_CASCADE = os.path.join(ASSETS, "haarcascade_frontalface_default.xml")     # 來自 lab8
 DOLL_MODEL = os.path.join(HERE, "models", "doll_yolov7_tiny_640x480.onnx")
 RESULTS_DIR = os.path.join(HERE, "results")
 
