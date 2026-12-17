@@ -1,0 +1,178 @@
+[REC] 實驗資料夾: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2032_final_v2
+[REC] 錄製影片檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2032_final_v2\run_final_v2_20261217_203242.mp4
+[REC] 寫入遙測檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2032_final_v2\run_final_v2_20261217_203242.csv
+[REC] 終端機日誌: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2032_final_v2\run_final_v2_20261217_203242_terminal.log
+[CALIB] Loaded Tello calibration from: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\final_autopilot\assets\calibration_result.xml
+C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\final_autopilot\yolov7\models\experimental.py:252: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  ckpt = torch.load(w, map_location=map_location)  # load
+Fusing layers... 
+IDetect.fuse
+C:\Users\user\anaconda3\envs\uav\lib\site-packages\torch\functional.py:534: UserWarning: torch.meshgrid: in an upcoming release, it will be required to pass the indexing argument. (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\builder\windows\pytorch\aten\src\ATen\native\TensorShape.cpp:3596.)
+  return _VF.meshgrid(tensors, **kwargs)  # type: ignore[attr-defined]
+[YOLO] Loaded best.pt on CPU | classes=['Snorlax', 'gingerbread man'] | cls_conf=[0.38, 0.42] | iou=0.65 | img=640 | every=6f/0.22s | warmup=157ms
+==============================================================================
+[SYSTEM] Tello Connected | Battery: 100% | Temp: 53.5°C
+[FINAL v2] StartState=S1_SEARCH_FACE | ClearAlt=210cm | DollScanAlt=68cm | MaxBoxArea=0.36 | YOLO=OK(CPU 1/6f)
+快捷鍵: [1]起飛 [2]降落 [3]急停 [g]恢復 [t]模擬 [7/8/9/0]切階段 [o]卡比獸 [p]薑餅人 [n/b]切狀態 [ESC]急降
+==============================================================================
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[CMD] 發送 takeoff 指令中...
+[INFO] Takeoff complete | StartState=S1_SEARCH_FACE | Height=0cm | ToF=10cm | Yaw=28.0°
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (0.2s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (0.5s) => RC(LR:+0, FB:+22, UD:+0, YAW:-3)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (0.9s) => RC(LR:+0, FB:+22, UD:+0, YAW:-2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (1.3s) => RC(LR:+0, FB:+22, UD:+0, YAW:-3)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (1.6s) => RC(LR:+0, FB:+22, UD:+0, YAW:-3)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (2.0s) => RC(LR:+0, FB:+22, UD:+0, YAW:-2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (2.4s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (2.8s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (3.1s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (3.5s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (3.9s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (4.2s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (4.6s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (5.0s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (5.3s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (5.7s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Face dist=174.4cm px_err=+119 => RC(LR:+10, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Face dist=174.4cm px_err=+119 => RC(LR:+10, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Face dist=163.7cm px_err=+133 => RC(LR:+10, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Face dist=149.1cm px_err=+142 => RC(LR:+10, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Face dist=143.3cm px_err=+140 => RC(LR:+10, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Face dist=139.1cm px_err=+136 => RC(LR:+10, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Face dist=139.1cm px_err=+136 => RC(LR:+10, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (8.6s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (9.0s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (9.4s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Face dist=152.0cm px_err=+62 => RC(LR:+5, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Face dist=146.5cm px_err=+69 => RC(LR:+6, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Face dist=137.9cm px_err=+67 => RC(LR:+5, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Face dist=135.3cm px_err=+63 => RC(LR:+5, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (11.2s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (11.6s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (12.0s) => RC(LR:+0, FB:+22, UD:+0, YAW:+2)
+[CMD] 發送 land 指令中...
+[INFO] Land complete | Total flight time: 12.3s
+[HLD|STG1:S1_SEARCH_FACE] Face search timeout (12.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (12.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (13.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (13.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (13.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (14.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (14.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (14.9s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (15.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (15.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (16.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (16.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (16.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (17.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (17.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (17.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (18.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (18.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (19.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (19.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (19.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (20.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[CMD] 發送 takeoff 指令中...
+[INFO] Takeoff complete | StartState=S1_SEARCH_FACE | Height=0cm | ToF=10cm | Yaw=98.0°
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (0.2s) => RC(LR:+0, FB:+22, UD:+0, YAW:-3)
+[EMERGENCY] ESC 觸發同步急降...
+[Emergency Land Error] Command 'land' was unsuccessful for 4 tries. Latest response:	'error'
+==============================================================================
+[REC] 實驗記錄完成！共 650 幀 (掉幀: 0, 時長: 32.0s)
+[REC] 資料夾: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2032_final_v2
+[REC] 影片檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2032_final_v2\run_final_v2_20261217_203242.mp4
+[REC] 遙測檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2032_final_v2\run_final_v2_20261217_203242.csv
+[REC] 終端機: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2032_final_v2\run_final_v2_20261217_203242_terminal.log
+[REC] 除錯檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2032_final_v2\fix.md
+==============================================================================

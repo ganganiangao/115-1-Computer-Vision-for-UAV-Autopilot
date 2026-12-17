@@ -233,7 +233,8 @@ class FaceDetector:
                 cfg.FACE_BOX_EMA_ALPHA * det_box[k] + (1.0 - cfg.FACE_BOX_EMA_ALPHA) * tr["box"][k]
                 for k in range(4)
             ]
-            d = estimate_face_distance_cm(tr["box"], self.K, self.D, self.face_size_cm)
+            # 直接用原始 det_box 計算 solvePnP，避免「框 EMA + 距離 EMA」雙重平滑造成 ~1 秒距離延遲
+            d = estimate_face_distance_cm(det_box, self.K, self.D, self.face_size_cm)
             if d is not None:
                 tr["dist"] = cfg.FACE_DIST_EMA_ALPHA * d + (1.0 - cfg.FACE_DIST_EMA_ALPHA) * tr["dist"]
             tr["score"] = score

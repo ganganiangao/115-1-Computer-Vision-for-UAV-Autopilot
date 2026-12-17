@@ -59,23 +59,23 @@ MAX_SAFE_HEIGHT_CM = 260      # 防撞天花板高度上限 (cm)
 # ==========================================
 # Lab8 新版 (face1.py) A4 彩色人臉辨識參數（detectMultiScale3 + YCrCb 膚色 + solvePnP）
 # ==========================================
-FACE_SIZE_CM = 17.0           # A4 紙上人臉 Haar 框實際寬度 (cm，正方形平面)
-FACE_W_CM = 17.0              # 相容舊欄位
-FACE_H_CM = 17.0              # 相容舊欄位
+FACE_SIZE_CM = 13.5           # 實測 EAB06 A4 人臉 Haar 內臉框實際寬度 ~13.5cm（原 17.0 高估距離 ~26%）
+FACE_W_CM = 13.5              # 相容舊欄位
+FACE_H_CM = 13.5              # 相容舊欄位
 FACE_SCALE_FACTOR = 1.1
 FACE_MIN_NEIGHBORS = 7        # face1.py 實測防誤判門檻 (7~10)
 FACE_MIN_SIZE = (60, 60)      # A4 人臉最小框 (全解析度 960x720 座標)
 FACE_MIN_SCORE = 1.5          # detectMultiScale3 信心分數下限
 FACE_MIN_SKIN_RATIO = 0.25    # YCrCb 框內膚色像素佔比下限 (25%)
 FACE_USE_CLAHE = False        # 室內背景雜亂時關閉
-FACE_BOX_EMA_ALPHA = 0.35
-FACE_DIST_EMA_ALPHA = 0.25
-FACE_MIN_HITS = 3
+FACE_BOX_EMA_ALPHA = 0.55     # 縮短追蹤框平滑延遲（原 0.35）
+FACE_DIST_EMA_ALPHA = 0.55    # 取消雙重平滑並加快測距響應（原 0.25 延遲近 1 秒）
+FACE_MIN_HITS = 2             # detectMultiScale3 + YCrCb 雙重過濾下 2 次連續命中即零誤判且大幅降低觸發延遲
 FACE_MAX_MISSED = 4
 FACE_MATCH_IOU_THRESH = 0.30
-FACE_PROC_SCALE = 0.5         # 0.5x 縮圖跑 Haar 加速 3~4 倍，原圖跑 YCrCb 與 solvePnP
-FACE_EVERY_N_FRAMES = 4       # 每 4 幀做一次人臉辨識（跳過幀沿用快取，維持主迴圈 30Hz）
-FACE_MIN_INTERVAL_S = 0.12    # 人臉辨識最小時間間隔 (s)
+FACE_PROC_SCALE = 0.5         # 0.5x 縮圖跑 Haar (~12ms)，原圖跑 YCrCb 與 solvePnP
+FACE_EVERY_N_FRAMES = 2       # 每 2 幀做一次人臉辨識（12ms 耗時下主迴圈仍穩 30Hz，大幅降低逼近延遲）
+FACE_MIN_INTERVAL_S = 0.06    # 人臉辨識最小時間間隔 (s)
 FACE_RANGE_CM = (20.0, 350.0)
 
 # ==========================================
@@ -100,8 +100,14 @@ DOLL_STALE_SEC = 1.2          # 超過此秒數的推論結果不再顯示為即
 # 第一段 (10%)：看到人臉 -> 爬升至 210cm 安全飛越 175cm 板子 -> 降高掃描娃娃(floor 15 / chair 55) -> 對齊 90cm Marker 1
 # ==========================================
 S1_FWD_RC = 22                # 起點前進搜尋人臉速度
-S1_FACE_CENTER_KP = 0.08      # 看到人臉時微幅左右對中 (px -> RC)，上限 ±10
-S1_FACE_TRIGGER_CM = 135.0    # 人臉距離 <= 此值時開始向上飛越板子
+S1_FACE_CENTER_KP = 0.08      # 看到人臉時左右對中 (px -> RC)
+S1_FACE_LR_MAX = 18           # 橫向對中上限（原 ±10 低於 Tello 死區，提升至 ±18 才能拉回偏邊人臉）
+S1_FACE_LR_MIN = 13           # 當 |px_err| > 55px 時最小起跳速度，突破 Tello 橫移死區
+S1_FACE_LR_DEADBAND_PX = 55   # 人臉水平偏移小於此值不強制補最小起跳
+S1_FACE_EDGE_SLOW_PX = 180    # 人臉偏離中心超過此值時，前進減速至 12 避免滑出側邊框
+S1_FACE_TRIGGER_CM = 140.0    # 人臉距離 <= 此值時開始向上飛越板子（搭配 13.5cm 校準約為實距 125~140cm）
+S1_FACE_TOP_CROP_Y_PX = 38    # 防切頭保護：白板高處人臉框頂緣 <= 38px 且距離 <= 185cm 時立即觸發爬升
+S1_FACE_TOP_CROP_MAX_DIST_CM = 185.0
 S1_SEARCH_MAX_S = 12.0        # 搜尋人臉超時保護 (s)
 
 S1_CLIMB_RC = 35              # 快速爬升越過 175cm 板子
