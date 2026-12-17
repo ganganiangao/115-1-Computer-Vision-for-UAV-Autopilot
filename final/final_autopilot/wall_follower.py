@@ -509,14 +509,80 @@ def _is_straight_reverse(path: np.ndarray, idx: int, last_tangent: Optional[np.n
     return True
 
 
+# 每條路線的 7 段有序線段定義（影像座標：右 0°、下 +90°、左 ±180°、上 -90°）
+# 每項為 (段名, (lo_deg, hi_deg))：若 lo <= hi 表示閉區間 [lo, hi]；若 lo > hi 表示跨越 ±180° (deg >= lo 或 deg <= hi)。
+# 以非對稱角帶精準區分「水平倒退 (±180°)」與「左上 (-166°..-110°)」/「左下 (+110°..+166°)」，徹底杜絕 2202 > 尖角倒飛！
+ROUTE_SEGMENTS = {
+    "gingerbread": [
+        ("S1_UP", (-115.0, -65.0)),
+        ("S2_LEFT", (160.0, -160.0)),
+        ("S3_UP_LEFT_1", (-162.0, -105.0)),
+        ("S4_RIGHT", (-30.0, 30.0)),
+        ("S5_UP_LEFT_2", (-166.0, -110.0)),
+        ("S6_DOWN", (65.0, 115.0)),
+        ("S7_LEFT_END", (155.0, -155.0)),
+    ],
+    "snorlax": [
+        ("S1_UP", (-115.0, -65.0)),
+        ("S2_LEFT", (160.0, -160.0)),
+        ("S3_UP_TRUNK", (-115.0, -65.0)),
+        ("S4_DOWN_LEFT_1", (110.0, 166.0)),
+        ("S5_RIGHT", (-30.0, 30.0)),
+        ("S6_DOWN_LEFT_2", (105.0, 162.0)),
+        ("S7_LEFT_END", (155.0, -155.0)),
+    ],
+}
+
+FORK_MIN_SEGMENT = {
+    "gingerbread": {
+        "RIGHT -> UP-LEFT": 2,
+        "PEAK -> DOWN": 5,
+        "BASE -> LEFT": 6,
+        "LEFT -> STRAIGHT": 6,
+    },
+    "snorlax": {
+        "RIGHT -> STRAIGHT": 1,
+        "BASE -> UP": 2,
+        "PEAK -> DOWN-LEFT": 3,
+        "LEFT-DIAG -> LEFT": 6,
+    },
+}
+
+
+def _angle_in_band(deg: float, band: Tuple[float, float]) -> bool:
+    lo, hi = band
+    if lo <= hi:
+        return lo <= deg <= hi
+    return deg >= lo or deg <= hi
+
+
+def _tan_matches_bands(path: np.ndarray, idx: int, bands: Optional[List[Tuple[float, float]]]) -> bool:
+    """檢查當前錨點切線或前瞻切線是否符合允許的有序線段角帶（防止尖角倒飛回前一段）。"""
+    if not bands:
+        return True
+    t1 = local_tangent(path, idx, step=14)
+    if t1 is not None:
+        d1 = float(math.degrees(math.atan2(float(t1[1]), float(t1[0]))))
+        if any(_angle_in_band(d1, b) for b in bands):
+            return True
+    i_fwd = min(len(path) - 1, idx + 14)
+    t2 = local_tangent(path, i_fwd, step=14)
+    if t2 is not None:
+        d2 = float(math.degrees(math.atan2(float(t2[1]), float(t2[0]))))
+        if any(_angle_in_band(d2, b) for b in bands):
+            return True
+    return False
+
+
 def match_path(
     tracks: List[Track],
     previous: np.ndarray,
     center: np.ndarray,
     last_tangent: Optional[np.ndarray] = None,
     max_offset: float = cfg.MAX_OFFSET,
+    allowed_bands: Optional[List[Tuple[float, float]]] = None,
 ):
-    """第一層：比對上一幀錨點前後的線形，並帶 Anti-Reverse Guard 防止跳上反向軌跡。"""
+    """第一層：比對上一幀錨點前後的線形，並帶 Anti-Reverse Guard 與有序線段方向閘門。"""
     best, best_cost = None, float("inf")
     old_anchor = previous[len(previous) // 2]
     for track in tracks:
@@ -537,6 +603,8 @@ def match_path(
         idx = lo + int(distances.argmin())
         if _is_straight_reverse(path, idx, last_tangent):
             continue
+        if not _tan_matches_bands(path, idx, allowed_bands):
+            continue
         if distances.min() <= max_offset or (idx == 0 and distances.min() <= max_offset + 35):
             best, best_cost = (track, idx), float(cost[j])
     return best
@@ -549,8 +617,9 @@ def fallback_match_by_heading(
     center: np.ndarray,
     max_offset: float = cfg.MAX_OFFSET,
     allow_sharp_turn: bool = False,
+    allowed_bands: Optional[List[Tuple[float, float]]] = None,
 ):
-    """第二層方向連續性重鎖：一般限 75°；連續失線 >= 6 幀才允許 150° 尖角重鎖，永不允許 180° 倒飛。"""
+    """第二層方向連續性重鎖：結合有序線段角帶，轉過尖角後只允許往目前或下一段走，絕不倒飛。"""
     if not tracks or last_tangent is None:
         return None
     min_dot = -0.90 if allow_sharp_turn else math.cos(math.radians(cfg.FALLBACK_ANGLE_DEG))
@@ -569,11 +638,15 @@ def fallback_match_by_heading(
         tan = local_tangent(path, idx, step=14)
         if tan is None:
             continue
-        dot = float(np.dot(tan, last_tangent))
-        if dot < min_dot:
+        if not _tan_matches_bands(path, idx, allowed_bands):
             continue
+        dot = float(np.dot(tan, last_tangent))
+        # 若已通過有序線段方向驗證且允許尖角重鎖，放寬對前一段切線的 dot 限制以順利接上 > / < 尖角下一段
+        if not (allow_sharp_turn and allowed_bands):
+            if dot < min_dot:
+                continue
         dist_prev = float(np.linalg.norm(path[idx] - last_anchor)) if last_anchor is not None else dist_c
-        if allow_sharp_turn and dist_prev > 55.0:
+        if allow_sharp_turn and dist_prev > 65.0:
             continue
         score = dist_c * 0.65 + dist_prev * 0.35 + (1.0 - max(0.0, dot)) * 35.0
         if score < best_score:
@@ -706,7 +779,53 @@ class AstraLineFollower:
         self.fork_hits = 0
         self.lost_frames = 0
         self.last_anchor_err = np.array([0.0, 0.0])
+        self.seg_idx = 0
+        self.next_seg_hits = 0
         self.pid.reset()
+
+    def current_segment_label(self, route: Optional[str]) -> str:
+        segs = ROUTE_SEGMENTS.get(route or "")
+        if not segs:
+            return ""
+        idx = max(0, min(len(segs) - 1, self.seg_idx))
+        return f"Seg{idx + 1}/7:{segs[idx][0]}"
+
+    def _allowed_bands(self, route: Optional[str]) -> Optional[List[Tuple[float, float]]]:
+        segs = ROUTE_SEGMENTS.get(route or "")
+        if not segs:
+            return None
+        idx = max(0, min(len(segs) - 1, self.seg_idx))
+        bands = [segs[idx][1]]
+        if idx + 1 < len(segs):
+            bands.append(segs[idx + 1][1])
+        return bands
+
+    def _advance_segment(self, route: Optional[str], tan: Optional[np.ndarray], fork_label: str = "") -> None:
+        segs = ROUTE_SEGMENTS.get(route or "")
+        if not segs:
+            return
+        # 若剛通過已知岔口，立即推進至該岔口對應的最低段數
+        if fork_label:
+            fmap = FORK_MIN_SEGMENT.get(route or "", {})
+            min_seg = fmap.get(fork_label)
+            if min_seg is not None and min_seg > self.seg_idx:
+                self.seg_idx = min_seg
+                self.next_seg_hits = 0
+                return
+        if tan is None or self.seg_idx >= len(segs) - 1:
+            return
+        deg = float(math.degrees(math.atan2(float(tan[1]), float(tan[0]))))
+        cur_band = segs[self.seg_idx][1]
+        nxt_band = segs[self.seg_idx + 1][1]
+        in_cur = _angle_in_band(deg, cur_band)
+        in_nxt = _angle_in_band(deg, nxt_band)
+        if in_nxt and not in_cur:
+            self.next_seg_hits += 1
+            if self.next_seg_hits >= 4:
+                self.seg_idx += 1
+                self.next_seg_hits = 0
+        else:
+            self.next_seg_hits = 0
 
     def interrupt(self):
         self.fork_hits = 0
@@ -759,10 +878,12 @@ class AstraLineFollower:
         slow_rc: float,
         center_only_off: float,
         dist_scale: float = 1.0,
+        route: Optional[str] = None,
     ) -> Tuple[Plan, bool]:
         center = np.array([mask_shape[1] / 2.0, mask_shape[0] / 2.0])
         finish_2d = markers_2d.get(self.end_id)
         relocked = False
+        allowed_bands = self._allowed_bands(route)
 
         if self.previous is None:
             start_2d = markers_2d.get(self.start_id)
@@ -777,16 +898,19 @@ class AstraLineFollower:
                 tracks, self.previous, center,
                 last_tangent=self.last_tangent,
                 max_offset=cfg.MAX_OFFSET,
+                allowed_bands=allowed_bands,
             )
             if match is None:
                 match = fallback_match_by_heading(
                     tracks, self.last_anchor, self.last_tangent, center,
                     max_offset=cfg.MAX_OFFSET, allow_sharp_turn=False,
+                    allowed_bands=allowed_bands,
                 )
                 if match is None and self.lost_frames >= cfg.SHARP_CORNER_LOST_FRAMES:
                     match = fallback_match_by_heading(
                         tracks, self.last_anchor, self.last_tangent, center,
                         max_offset=cfg.MAX_OFFSET, allow_sharp_turn=True,
+                        allowed_bands=allowed_bands,
                     )
                 if match is not None:
                     relocked = True
@@ -822,6 +946,7 @@ class AstraLineFollower:
             return Plan(label, path=path, anchor=path[index], junction=joint), False
 
         tan = local_tangent(path, index, step=14)
+        self._advance_segment(route, tan, fork_label=label if joint is not None else "")
         if tan is not None:
             if self.last_tangent is None or relocked:
                 self.last_tangent = tan

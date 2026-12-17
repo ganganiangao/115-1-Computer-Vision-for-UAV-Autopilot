@@ -43,14 +43,18 @@ S1_BOARD_TOP_HEIGHT_CM = 175  # 第一段板子離地高度
 S1_DOLL_FLOOR_HEIGHT_CM = 15  # 娃娃坐地上離地高度
 S1_DOLL_CHAIR_HEIGHT_CM = 55  # 娃娃坐椅子離地高度
 S3_TABLE_HEIGHT_CM = 95       # 第三段桌子離地高度
-S4_BOARD_HEIGHT_CM = 85       # 第四段板子 / Marker 3 離地高度
+S4_BOARD_HEIGHT_CM = 83       # 第四段 Marker 3 中心離地高度（實測 83cm，見 ID3-info.jpg）
+S4_BOARD_BOTTOM_CM = 72       # 第四段板子 B 下緣離地高度（實測 72cm，非 85cm！）
+S4_CROSSBAR_TOP_CM = 33       # 第四段板子 B 橫桿上緣離地高度（實測 33cm，洞高 39cm）
 S4_M4_HEIGHT_MIN_CM = 90      # 第四段 Marker 4 最低離地高度
 S4_M4_HEIGHT_MAX_CM = 165     # 第四段 Marker 4 最高離地高度
 
 WALL_TARGET_DIST = 95.0       # 牆面起點/終點 ArUco 3D 對齊目標距離 (cm)
-S4_M3_ALIGN_DIST_CM = 90.0    # 第四段對齊板子前 Marker 3 的目標距離 (cm，原 105->90 減少盲飛距離)
-S4_LAND_TARGET_DIST = 65.0    # 第四段對準 Marker 4 降落距離 (cm，桌子與板子距 50cm)
-MIN_LAND_DIST = 45.0          # 降落時離板子最小安全距離 (cm)
+S4_M3_ALIGN_DIST_CM = 90.0    # 第四段對齊板子前 Marker 3 的目標距離 (cm)
+S4_LAND_TARGET_DIST = 48.0    # 第四段對準 Marker 4 降落距離 (cm，桌子 2 中心 50cm、桌面 27.5~72.5cm)
+S4_LAND_Z_TOL_CM = 8.0        # 第四段降落前後距離容許誤差 (±8cm -> 40~56cm 穩落桌中)
+MIN_LAND_DIST = 40.0          # 降落時離板子最小安全距離 (cm，配合新目標 48cm 由 45->40)
+S4_TABLE_TOF_DROP_CM = 25     # 降落前確認 ToF <= height - 25cm（確認正下方確實是桌子 2 桌面）
 ARUCO_YAW_USE_DIST_CM = 130.0 # Z > 此距離時改由 IMU 維持航向，防止遠距 ArUco 平面 PnP 鏡像翻轉甩機頭
 ARUCO_YAW_MAX_FLIP_DEG = 32.0 # Marker yaw_diff 超過此值視為鏡像翻轉異常，改回 IMU 保護
 ARUCO_YAW_IMU_GUARD_DEG = 22.0 # 機身偏離 IMU 目標超過此角度時強制由 IMU 拉回
@@ -120,10 +124,11 @@ S1_CLIMB_MAX_S = 5.5          # 爬升超時保護 (s)
 
 S1_CROSS_RC = 26              # 飛越板子上方的向前速度
 S1_CROSS_MIN_S = 1.6          # 至少前進此秒數確保已越過板子前緣
-S1_CROSS_MAX_S = 4.2          # 飛越超時後轉入降高掃描娃娃
+S1_CROSS_MAX_S = 8.0          # 飛越板子超時保護 (s，由 4.2->8.0，且逾時改為懸停、不可直接下降撞板頂！)
 S1_BOARD_DIP_TOF_CM = 95      # ToF 低於此值判定正處 175cm 白板正上方
 S1_BOARD_CLEAR_TOF_CM = 145   # 過板後 ToF 回升超過此值代表已飛過白板後方
-S1_MARKER1_CAPTURE_DIST_CM = 210.0
+S1_MARKER1_CAPTURE_DIST_CM = 225.0
+S1_DESCEND_BARO_DIFF_CM = 50  # 下降掃描時若 height - tof >= 50cm（ToF 誤掃板頂 29cm），改用氣壓計高度 height_cm
 
 # 掃描娃娃高度：Z=145cm 時垂直視野約 ±56cm；Alt=68cm 可同時框進 90cm Marker 1、55cm 椅上娃娃與 15cm 地上娃娃！
 S1_DOLL_SCAN_ALT_CM = 68      # 首選掃描高度 (ToF)，同時覆蓋 chair:55、Marker1:90 與 floor:15
@@ -236,12 +241,17 @@ S3_FACE_CENTER_X_MIN = 0.28     # Stage 3 只採信畫面中央區人臉 (cx >= 
 S3_FACE_CENTER_X_MAX = 0.75     # Stage 3 只採信畫面中央區人臉 (cx <= 75% 寬)
 S3_POST_FACE_EXTRA_S = 1.0      # 看到合法臉後若距離仍偏近，補退秒數上限
 S3_MAX_BACKUP_S = 16.0          # 300+100cm 後退總超時保護 (s，原 13.0 -> 16.0)
-S3_POST_FACE_ALT_CM = 88        # 第三段完成後降至此高度（剛好對準離地 85cm 的 Marker 3！）
+S3_TARGET_WALL_DIST_CM = 395.0  # Marker 2 測距離牆 ~400cm（牆到桌後緣 300cm + 桌後到 Marker 3 中心線 100cm）
+S3_M2_REACH_CONFIRM_FRAMES = 3  # Marker 2 離牆達標連續確認幀數
+S3_M2_LOST_HOVER_FRAMES = 12    # 第三段看不到 Marker 2 超過此幀數即先懸停等待，不繼續盲退
+S3_M2_NEAR_FINISH_DIST_CM = 365.0  # Marker 2 達此距離且過桌後若淡出，允許依中央人臉或補退完成對齊
+S3_FACE_M2_MIN_DIST_CM = 370.0  # 看到合法中央人臉時，若 Marker 2 仍可見則至少需退到 >=370cm 才右轉
+S3_POST_FACE_ALT_CM = 88        # 第三段完成後對齊高度（對準離地 83cm 的 Marker 3）
 
 # ==========================================
-# 第四段 (15%)：右轉 90° -> 對齊 85cm Marker 3 -> 降 25cm 至 ToF<=56cm 徹底鑽過板下 -> 辨識娃娃 -> 快速上升至 145cm 一次看雙 Marker 4 -> 純左右橫移對齊降落
+# 第四段 (15%)：右轉 90° -> 對齊 83cm Marker 3 -> 降至洞口中央 ToF 53cm (46~60cm) -> SDK move_forward 徹底鑽過板下 -> 辨識娃娃 -> 快速上升至 145cm 一次看雙 Marker 4 -> 純左右橫移對齊桌中降落
 # ==========================================
-S4_TURN_DEG = 90.0              # 順時針右轉 90° (面對 85cm Marker 3 與板子)
+S4_TURN_DEG = 90.0              # 順時針右轉 90° (面對 83cm Marker 3 與板子 B)
 S4_YAW_TOL_DEG = 5.0
 S4_YAW_CONFIRM_FRAMES = 6
 S4_YAW_MAX_RC = 45
@@ -249,17 +259,20 @@ S4_YAW_MIN_RC = 12
 
 S4_M3_CONFIRM_FRAMES = 4        # 對齊板子前 Marker 3 確認幀數
 S4_M3_SEARCH_FWD_RC = 12        # 右轉後尚未看到 Marker 3 時緩慢前進尋找
-S4_M3_TIMEOUT_S = 6.5           # Marker 3 搜尋/對齊超時保護 (s)
+S4_M3_TIMEOUT_S = 6.5           # Marker 3 搜尋/對齊超時保護 (s，逾時改懸停不盲降穿板)
 
 S3_DESCEND_RC = 24              # 下降速度 (實際送出 UD = -S3_DESCEND_RC)
-S3_LOW_TARGET_TOF_CM = 56       # 自 85cm 板下緣再「降 25~30cm」-> ToF 56cm 安全鑽過 85cm 板子下方
+S3_LOW_TARGET_TOF_CM = 53       # 板子 B 洞口為 33~72cm，目標瞄準正中央 53cm（由 56->53）
 S3_DESCEND_CONFIRM_FRAMES = 5
-S3_DESCEND_MAX_S = 4.5
+S3_DESCEND_MAX_S = 6.0          # 下降超時改懸停等待，ToF 不在 46~60cm 內絕不前進穿洞
 
-S4_UNDER_BOARD_RC = 26          # 鑽過 85cm 板子下方的前進速度 (原 24 -> 26)
-S4_UNDER_BOARD_TIME_S = 4.4     # 徹底穿過板子並留 45~50cm 背面餘裕的前進時間（原 2.4s 只飛 65cm 撞白板背面！）
-S4_LOW_HOLD_MIN_TOF = 42        # 鑽板子時高度容許下限 (cm)
-S4_LOW_HOLD_MAX_TOF = 64        # 鑽板子時高度容許上限 (cm，距 85cm 板底留 21cm 餘裕)
+S4_UNDER_BOARD_RC = 26          # （相容舊版 v5 計時前進）
+S4_UNDER_BOARD_TIME_S = 4.4     # （相容舊版 v5 計時前進）
+S4_UNDER_BOARD_EXTRA_CM = 45.0  # v6 SDK 定距穿板：move_forward(int(對齊時 Marker 3 距離 + 45))
+S4_UNDER_BOARD_MIN_MOVE_CM = 110  # 穿板定距下限 (cm)
+S4_UNDER_BOARD_MAX_MOVE_CM = 190  # 穿板定距上限 (cm，避免衝過頭撞娃娃椅)
+S4_LOW_HOLD_MIN_TOF = 46        # 穿洞前安全 ToF 下限 (cm，距 33cm 橫桿留 13cm)
+S4_LOW_HOLD_MAX_TOF = 60        # 穿洞前安全 ToF 上限 (cm，距 72cm 板底留 12cm，由 64->60)
 
 S4_SCAN_HEIGHT_CM = 72          # 通過板子後先於 72cm 穩定懸停辨識椅上娃娃（2205/2209 實測 2.3~2.9s 即鎖定）
 S4_SCAN_CREEP_RC = 8            # 2.5s 內尚未看到娃娃才極慢微調前進（防撞椅子）

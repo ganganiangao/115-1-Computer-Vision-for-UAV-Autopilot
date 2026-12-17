@@ -144,11 +144,12 @@ class FinalDebugRecorder:
         self.dropped_frames = 0
         self._closed = False
 
-        # 記錄狀態切換摘要，關閉時寫進實驗資料夾的 fix.md
+        # 記錄狀態切換摘要與手動介入事件，關閉時寫進實驗資料夾的 fix.md
         self._state_transitions = []
         self._last_recorded_state = None
         self._last_wall_route = ""
         self._last_s4_doll = ""
+        self.manual_events = []
 
         self._csv_file = open(self.csv_path, "w", newline="", encoding="utf-8")
         self._csv_writer = csv.writer(self._csv_file)
@@ -160,6 +161,7 @@ class FinalDebugRecorder:
             "cross_err", "corr", "anchor_x", "anchor_y", "offset_px",
             "locked_fork", "line_w", "ref_line_w",
             "thresh", "morph", "cruise_spd", "slow_spd", "offset_tol", "aruco_pad_pct",
+            "key", "rc_src", "sent_lr", "sent_fb", "sent_ud", "sent_yaw",
         ]
         self._csv_writer.writerow(self._csv_fields)
 
@@ -278,6 +280,12 @@ class FinalDebugRecorder:
             telemetry.get("slow_spd", ""),
             telemetry.get("offset_tol", ""),
             telemetry.get("aruco_pad_pct", ""),
+            telemetry.get("key", ""),
+            telemetry.get("rc_src", ""),
+            telemetry.get("sent_lr", 0),
+            telemetry.get("sent_fb", 0),
+            telemetry.get("sent_ud", 0),
+            telemetry.get("sent_yaw", 0),
         ]
         try:
             hud_copy = hud_bgr.copy()
@@ -311,6 +319,8 @@ class FinalDebugRecorder:
         for fidx, ts, mode, st, status in self._state_transitions:
             safe_status = str(status).replace("|", "/")
             lines.append(f"| `F:{fidx}` | `{ts:.2f}s` | `{mode}` | `{st}` | {safe_status} |")
+        lines += ["", "### 手動操作", "", "| 幀號 | 按鍵 | 動作 | 當時狀態 |", "|---|---|---|---|"]
+        lines += [f"| `F:{f}` | `{k}` | {n} | `{st}` |" for f, k, n, st in self.manual_events] or ["| - | - | 無 | - |"]
         lines.extend(
             [
                 "",
@@ -320,8 +330,8 @@ class FinalDebugRecorder:
                 "",
                 "- [ ] Stage 1（人臉偵測距離、飛越板子高度、Marker 1 與娃娃辨識）",
                 "- [ ] Stage 2（牆面追線速度、岔口辨識、銳角過彎、離牆距離）",
-                "- [ ] Stage 3（後退飛越桌子、人臉觸發下降時機與低空高度）",
-                "- [ ] Stage 4（右轉 90°、鑽板子下方、辨識娃娃、多 Marker 3 選擇與降落）",
+                "- [ ] Stage 3（後退飛越桌子、Marker 2 離牆 400cm 測距與人臉確認）",
+                "- [ ] Stage 4（右轉 90°、對齊 Marker 3、ToF 53cm 鑽板下、辨識娃娃、雙 Marker 4 選擇與桌中降落）",
                 "",
                 "## 三、修正方案（下一版調整項）",
                 "",
