@@ -14,4 +14,4 @@ results/ 底下每個實驗資料夾一律命名為 YYYY-MM-DD-HHMM_<名稱>（�
 
 
 當每次飛行後，我會指名是哪一次飛行及遇到的狀況，要從這些飛行的輸出的去判斷問題在哪裡，以及怎麼解決到該次飛行實驗的資料夾底下，名字叫做 fix.md
-每次修改之後都幫我做一個 git commit，commit 資訊寫清楚明瞭，不需要 push到 remote，我判斷可以後會自行 push。
+每次修改之後都幫我做一個 git add，給我清楚明瞭的 commit 資訊，不需要幫我 commit 或 push到 remote，我判斷可以後會自行 push。
