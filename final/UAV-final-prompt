@@ -1,4 +1,4 @@
-我現在要完成~/115-1-Computer-Vision-for-UAV-Autopilot/lab11/Final  Lab11.pdf 的期末賽道
+我現在要完成 ~/115-1-Computer-Vision-for-UAV-Autopilot/final/Final_Lab11.pdf 的期末賽道
 期末賽道的地圖較複雜，先把你對賽道的理解輸出到 final_racetrack.md (有任何不確定的部分先詢問)，現階段請先閱讀檔案並產生 final_racetrack.md，列出你所有不確定的參數與問題，等我回覆確認後再開始寫程式。
 期末賽道應該會使用 lab8/、lab9/、lab11/的資料。
 使用的無人機：Tello EDU (硬體與通訊規格請參考 Tello-EDU-spec.txt)
