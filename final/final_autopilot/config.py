@@ -29,13 +29,24 @@ YOLO_WEIGHTS = os.path.join(
 RESULTS_ROOT = os.path.join(FINAL_ROOT, "results")
 
 # ==========================================
-# ArUco Marker 設定（期末賽道 EAB06 — 依最新 Final Lab11 (1).pdf）
+# ArUco Marker 設定（最終實測賽道 EAB06 — 綠字為實測離地高度 cm）
 # ==========================================
-ARUCO_ID_WALL_START = 1       # 第二段起點（牆面右側，下方擺放娃娃）
-ARUCO_ID_WALL_END = 2         # 第二段終點 / 第三段後退起點（牆面左側）
-ARUCO_ID_S4_BOARD = 3         # 第四段板子前方 Marker 3（對齊後再下降鑽過板子下方）
-ARUCO_ID_LAND = 4             # 第四段降落區（桌子後方左右各有一個 Marker 4）
+ARUCO_ID_WALL_START = 1       # 第二段起點（牆面右側，離地 90cm；下方娃娃 floor:15 / chair:55）
+ARUCO_ID_WALL_END = 2         # 第二段終點 / 第三段起點（牆面左側，離地 115cm）
+ARUCO_ID_S4_BOARD = 3         # 第四段板子前方 Marker 3（離地 85cm；對齊後降 25~30cm 鑽板下）
+ARUCO_ID_LAND = 4             # 第四段降落區（桌子後方左右各有一個 Marker 4，離地 90~165cm）
 MARKER_LENGTH = 15.0          # ArUco 實際邊長 (cm)
+
+# 場地各目標實測離地高度 (cm)
+M1_HEIGHT_CM = 90             # Marker 1 離地高度（更正：85 -> 90cm）
+M2_HEIGHT_CM = 115            # Marker 2 離地高度
+S1_BOARD_TOP_HEIGHT_CM = 175  # 第一段板子離地高度
+S1_DOLL_FLOOR_HEIGHT_CM = 15  # 娃娃坐地上離地高度
+S1_DOLL_CHAIR_HEIGHT_CM = 55  # 娃娃坐椅子離地高度
+S3_TABLE_HEIGHT_CM = 95       # 第三段桌子離地高度
+S4_BOARD_HEIGHT_CM = 85       # 第四段板子 / Marker 3 離地高度
+S4_M4_HEIGHT_MIN_CM = 90      # 第四段 Marker 4 最低離地高度
+S4_M4_HEIGHT_MAX_CM = 165     # 第四段 Marker 4 最高離地高度
 
 WALL_TARGET_DIST = 95.0       # 牆面起點/終點 ArUco 3D 對齊目標距離 (cm)
 S4_M3_ALIGN_DIST_CM = 105.0   # 第四段對齊板子前 Marker 3 的目標距離 (cm)
@@ -47,19 +58,26 @@ MIN_SAFE_TOF_CM = 35          # 防撞地板 ToF 最低高度 (cm)
 MAX_SAFE_HEIGHT_CM = 260      # 防撞天花板高度上限 (cm)
 
 # ==========================================
-# Lab8 人臉辨識參數（使用 Tello 相機內參 + solvePnP，跳幀節流避免拖慢主迴圈）
+# Lab8 新版 (face1.py) A4 彩色人臉辨識參數（detectMultiScale3 + YCrCb 膚色 + solvePnP）
 # ==========================================
-FACE_W_CM = 15.0
-FACE_H_CM = 26.5
+FACE_SIZE_CM = 17.0           # A4 紙上人臉 Haar 框實際寬度 (cm，正方形平面)
+FACE_W_CM = 17.0              # 相容舊欄位
+FACE_H_CM = 17.0              # 相容舊欄位
 FACE_SCALE_FACTOR = 1.1
-FACE_MIN_NEIGHBORS = 6        # 兼顧 130~180cm 偵測靈敏度與抗誤判（搭配 MIN_HITS=3）
-FACE_MIN_SIZE = (45, 45)
-FACE_PROC_SCALE = 0.5         # 0.5x 縮圖跑 Haar 加速 3~4 倍，再還原原圖座標算 solvePnP
+FACE_MIN_NEIGHBORS = 7        # face1.py 實測防誤判門檻 (7~10)
+FACE_MIN_SIZE = (60, 60)      # A4 人臉最小框 (全解析度 960x720 座標)
+FACE_MIN_SCORE = 1.5          # detectMultiScale3 信心分數下限
+FACE_MIN_SKIN_RATIO = 0.25    # YCrCb 框內膚色像素佔比下限 (25%)
+FACE_USE_CLAHE = False        # 室內背景雜亂時關閉
+FACE_BOX_EMA_ALPHA = 0.35
+FACE_DIST_EMA_ALPHA = 0.25
+FACE_MIN_HITS = 3
+FACE_MAX_MISSED = 4
+FACE_MATCH_IOU_THRESH = 0.30
+FACE_PROC_SCALE = 0.5         # 0.5x 縮圖跑 Haar 加速 3~4 倍，原圖跑 YCrCb 與 solvePnP
 FACE_EVERY_N_FRAMES = 4       # 每 4 幀做一次人臉辨識（跳過幀沿用快取，維持主迴圈 30Hz）
 FACE_MIN_INTERVAL_S = 0.12    # 人臉辨識最小時間間隔 (s)
-FACE_EMA_ALPHA = 0.3
-FACE_MIN_HITS = 3
-FACE_RANGE_CM = (25.0, 240.0)
+FACE_RANGE_CM = (20.0, 350.0)
 
 # ==========================================
 # Lab9 YOLOv7 娃娃偵測參數（整合新版 lab9_video.py 分類門檻 + 跳幀非同步推論）
@@ -80,31 +98,33 @@ DOLL_CONFIRM_HITS = 3         # 連續/累計同類偵測 3 次即鎖定娃娃�
 DOLL_STALE_SEC = 1.2          # 超過此秒數的推論結果不再顯示為即時框
 
 # ==========================================
-# 第一段 (10%)：看到人臉 -> 向上飛越板子 -> 降高掃描娃娃 -> Y 優先對齊 Marker 1
+# 第一段 (10%)：看到人臉 -> 爬升至 210cm 安全飛越 175cm 板子 -> 降高掃描娃娃(floor 15 / chair 55) -> 對齊 90cm Marker 1
 # ==========================================
 S1_FWD_RC = 22                # 起點前進搜尋人臉速度
 S1_FACE_CENTER_KP = 0.08      # 看到人臉時微幅左右對中 (px -> RC)，上限 ±10
 S1_FACE_TRIGGER_CM = 135.0    # 人臉距離 <= 此值時開始向上飛越板子
 S1_SEARCH_MAX_S = 12.0        # 搜尋人臉超時保護 (s)
 
-S1_CLIMB_RC = 35              # 原 30 -> 35，快速爬升越過約 162cm 高白板
-S1_BOARD_CLEAR_HEIGHT_CM = 200  # 原 170 -> 200cm（高出白板頂端 ~35-40cm 安全餘裕）
+S1_CLIMB_RC = 35              # 快速爬升越過 175cm 板子
+S1_BOARD_CLEAR_HEIGHT_CM = 210  # 實測板子高 175cm + 升 60cm 概念 -> 目標 210cm（高出板頂 ~35cm）
 S1_CLIMB_MAX_S = 5.5          # 爬升超時保護 (s)
 
 S1_CROSS_RC = 26              # 飛越板子上方的向前速度
-S1_CROSS_MIN_S = 1.6          # 至少前進此秒數確保已起飛越過板子前緣
+S1_CROSS_MIN_S = 1.6          # 至少前進此秒數確保已越過板子前緣
 S1_CROSS_MAX_S = 4.2          # 飛越超時後轉入降高掃描娃娃
-S1_BOARD_DIP_TOF_CM = 95      # ToF 低於此值判定正處白板正上方（1820 實飛曾降至 18cm）
-S1_BOARD_CLEAR_TOF_CM = 140   # 過板後 ToF 回升超過此值代表已飛過白板後方
-S1_MARKER1_CAPTURE_DIST_CM = 210.0  # 若未測到 ToF 驟降但已飛 2.8s 且看到 Marker 1 <= 此距離亦切入降高
+S1_BOARD_DIP_TOF_CM = 95      # ToF 低於此值判定正處 175cm 白板正上方
+S1_BOARD_CLEAR_TOF_CM = 145   # 過板後 ToF 回升超過此值代表已飛過白板後方
+S1_MARKER1_CAPTURE_DIST_CM = 210.0
 
-S1_DOLL_SCAN_ALT_CM = 100     # 過板後先降至此高度（ToF），讓 Marker 1 下方娃娃清楚入鏡
-S1_DOLL_SCAN_START_ALT_CM = 155  # 高度降至 <= 155cm 後才開始 YOLOv7 投票，避免高空盯木牆
-S1_DOLL_SCAN_DIST_CM = 135.0  # 掃描娃娃時與 Marker 1 維持的理想距離 (cm)
-S1_DOLL_SCAN_MAX_S = 10.0     # 娃娃掃描超時 (s)，超時後懸停等待或按 [o]/[p] 手動指定
+# 掃描娃娃高度：Z=145cm 時垂直視野約 ±56cm；Alt=68cm 可同時框進 90cm Marker 1、55cm 椅上娃娃與 15cm 地上娃娃！
+S1_DOLL_SCAN_ALT_CM = 68      # 首選掃描高度 (ToF)，同時覆蓋 chair:55、Marker1:90 與 floor:15
+S1_DOLL_SCAN_LOW_ALT_CM = 50  # 若在 68cm 掃描 2.2s 未見娃娃（可能坐地上 15cm），自動再降至 50cm 掃描
+S1_DOLL_SCAN_START_ALT_CM = 135  # 高度降至 <= 135cm 後才開始 YOLOv7 投票，避免高空盯木牆
+S1_DOLL_SCAN_DIST_CM = 145.0  # 掃描娃娃時與 Marker 1 維持的理想距離 (cm，讓 ±56cm 視野涵蓋地上娃娃)
+S1_DOLL_SCAN_MAX_S = 11.0     # 娃娃掃描超時 (s)，超時後懸停等待或按 [o]/[p] 手動指定
 S1_DOLL_SCAN_WAIT_S = 1.2     # （相容 v1）
 S1_DOLL_SCAN_Y_OFFSET_CM = -16.0  # （相容 v1）
-S1_SEARCH_M1_DESCEND_HEIGHT_CM = 115  # 遺失 Marker 1 時的預設目標高度 (cm)
+S1_SEARCH_M1_DESCEND_HEIGHT_CM = 90  # Marker 1 實測離地 90cm
 S1_Y_PRIORITY_ERR_CM = 16.0   # 對齊 Marker 1 時若 |Y| > 16cm 先降/升對齊高度，不衝近牆以免掉框
 
 # ==========================================
@@ -189,19 +209,20 @@ END_CONFIRM_FRAMES = 3
 LOST_LINE_RECOVER_FRAMES = 50
 
 # ==========================================
-# 第三段 (10%)：自 Marker 2 後退 300cm 飛越桌子 -> 看到桌後人臉（再交由第四段右轉找 Marker 3）
+# 第三段 (10%)：自 Marker 2 (115cm) 後退 300cm 飛越桌子 (95cm) -> 看到人臉後降至 85~90cm 迎對 Marker 3
 # ==========================================
-S3_BACKUP_MIN_HEIGHT_CM = 125   # 後退飛越桌子時的最低安全高度 (cm)
-S3_BACKUP_RC = 24               # 後退速度 (距離加長至 300cm，FB = -24)
+S3_BACKUP_MIN_HEIGHT_CM = 125   # 飛越 95cm 桌子時維持 125~130cm（高出桌面 ~30cm）
+S3_BACKUP_RC = 24               # 後退速度 (300cm 長距，FB = -24)
 S3_MIN_BACKUP_S = 2.5           # 離開牆面至少此秒數後才受理人臉觸發
 S3_FACE_CLEAR_DIST_CM = 85.0    # 看到桌後人臉並確認已越過桌子（約在桌後 100cm 走廊）
 S3_POST_FACE_EXTRA_S = 0.8      # 看到人臉後若距離仍偏近，補退秒數上限
 S3_MAX_BACKUP_S = 13.0          # 300cm 後退最大超時保護 (s)
+S3_POST_FACE_ALT_CM = 88        # 第三段看到人臉後先往下至此高度（剛好對準離地 85cm 的 Marker 3！）
 
 # ==========================================
-# 第四段 (15%)：右轉 90° -> 對齊 Marker 3 -> 下降鑽過板子下方 -> 看娃娃 -> 多 Marker 4 左右降落
+# 第四段 (15%)：右轉 90° -> 對齊 85cm Marker 3 -> 降 25cm 至 ToF<=58cm 鑽過板下 -> 看娃娃 -> 90~165cm 雙 Marker 4 降落
 # ==========================================
-S4_TURN_DEG = 90.0              # 順時針右轉 90° (面對第四段 Marker 3 與板子)
+S4_TURN_DEG = 90.0              # 順時針右轉 90° (面對 85cm Marker 3 與板子)
 S4_YAW_TOL_DEG = 5.0
 S4_YAW_CONFIRM_FRAMES = 6
 S4_YAW_MAX_RC = 45
@@ -212,20 +233,20 @@ S4_M3_SEARCH_FWD_RC = 12        # 右轉後尚未看到 Marker 3 時緩慢前進
 S4_M3_TIMEOUT_S = 6.5           # Marker 3 搜尋/對齊超時保護 (s)
 
 S3_DESCEND_RC = 24              # 下降速度 (實際送出 UD = -S3_DESCEND_RC)
-S3_LOW_TARGET_TOF_CM = 55       # 鑽過第四段板子下方的低空目標高度 (cm)
+S3_LOW_TARGET_TOF_CM = 56       # 自 85cm 板下緣再「降 25~30cm」-> ToF 56cm 安全鑽過 85cm 板子下方
 S3_DESCEND_CONFIRM_FRAMES = 5
 S3_DESCEND_MAX_S = 4.5
 
-S4_UNDER_BOARD_RC = 24          # 鑽過板子下方的前進速度
+S4_UNDER_BOARD_RC = 24          # 鑽過 85cm 板子下方的前進速度
 S4_UNDER_BOARD_TIME_S = 2.4     # 鑽過板子下方的前進時間 (s)
 S4_LOW_HOLD_MIN_TOF = 42        # 鑽板子時高度容許下限 (cm)
-S4_LOW_HOLD_MAX_TOF = 66        # 鑽板子時高度容許上限 (cm)
+S4_LOW_HOLD_MAX_TOF = 66        # 鑽板子時高度容許上限 (cm，距 85cm 板底留 19cm 餘裕)
 
-S4_SCAN_HEIGHT_CM = 100         # 通過板子後略微爬升至此高度辨識娃娃與 Marker 4
+S4_SCAN_HEIGHT_CM = 100         # 通過板子後爬升至此高度辨識娃娃與 Marker 4
 S4_SCAN_CREEP_RC = 10           # 尚未看到娃娃且距離 Marker 4 尚遠時緩慢推進
 S4_DOLL_TIMEOUT_S = 7.0         # 辨識第四段娃娃超時保護 (s)
 
-S4_CRUISE_HEIGHT_CM = 115       # 飛向桌子左/右 Marker 4 時的安全高度 (cm)
+S4_CRUISE_HEIGHT_CM = 125       # Marker 4 高度範圍 90~165cm；125cm 為正中點，±50cm 視野全覆蓋！
 S4_SIDE_SHIFT_RC = 22           # 若畫面未同時看到兩個 Marker 4，先往目標側橫移切道
 S4_SIDE_SHIFT_TIME_S = 1.1      # 切道時間 (s)
 S4_APPROACH_FWD_RC = 18         # 尚未鎖定 Marker 4 時前進尋找速度

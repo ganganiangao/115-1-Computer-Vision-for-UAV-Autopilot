@@ -911,11 +911,11 @@ def main():
                 AsyncDollDetector.draw(display_frame, doll_dets)
 
             # ==========================================================
-            # STAGE 1: 人臉 -> 高空 200cm 過板 -> 降高 100cm 掃娃娃 -> Y 優先對齊 Marker 1
+            # STAGE 1: 新版 face1.py 人臉 -> 高空 210cm 過 175cm 板 -> 降高 68/50cm 掃娃娃 -> Y 優先對齊 90cm Marker 1
             # ==========================================================
             if ctx.state == S1_SEARCH_FACE:
-                faces = face_det.detect(gray)
-                FaceDetector.draw(display_frame, faces)
+                faces = face_det.detect(display_frame)
+                FaceDetector.draw(display_frame, faces, rejected=face_det.last_rejected)
                 yaw_err = wrap_deg(ctx.start_yaw - curr_yaw)
                 yaw_cmd = int(max(-20, min(20, round(yaw_err * cfg.YAW_HOLD_KP))))
 
@@ -925,14 +925,17 @@ def main():
                     lr_speed = int(max(-10, min(10, round(px_err * cfg.S1_FACE_CENTER_KP))))
                     if f0.dist_cm <= cfg.S1_FACE_TRIGGER_CM:
                         fwd_speed = 0
-                        status_text = f"S1 Face Triggered ({f0.dist_cm:.0f}cm <= {cfg.S1_FACE_TRIGGER_CM:.0f}cm) -> Climb 200cm!"
-                        debug_detail = f"Face dist={f0.dist_cm:.1f}cm hits={f0.hits}"
+                        status_text = (
+                            f"S1 Face Triggered ({f0.dist_cm:.0f}cm <= {cfg.S1_FACE_TRIGGER_CM:.0f}cm) "
+                            f"-> Climb {cfg.S1_BOARD_CLEAR_HEIGHT_CM}cm!"
+                        )
+                        debug_detail = f"Face dist={f0.dist_cm:.1f}cm s={f0.score:.1f} sk={f0.skin:.0%} hits={f0.hits}"
                         if active_auto:
                             face_det.reset()
                             ctx.enter_state(S1_CLIMB_BOARD, now, f"Face at {f0.dist_cm:.1f}cm")
                     else:
                         fwd_speed = cfg.S1_FWD_RC
-                        status_text = f"S1 Approach Face: {f0.dist_cm:.0f}cm (trigger<={cfg.S1_FACE_TRIGGER_CM:.0f})"
+                        status_text = f"S1 Approach Face: {f0.dist_cm:.0f}cm (s={f0.score:.1f} sk={f0.skin:.0%})"
                         debug_detail = f"Face dist={f0.dist_cm:.1f}cm px_err={px_err:+.0f}"
                 else:
                     if active_auto and state_elapsed >= cfg.S1_SEARCH_MAX_S:
@@ -1035,16 +1038,23 @@ def main():
                     else:
                         fwd_speed = 0
 
-                # 強勁下降至娃娃高度 ToF ≈ 100cm
-                up_speed = height_hold_rc(
-                    cur_alt, cfg.S1_DOLL_SCAN_ALT_CM, tol_cm=10.0, kp=0.85, min_rc=14, max_rc=26
-                )
-                if cur_alt <= cfg.S1_DOLL_SCAN_ALT_CM + 18 and ctx.doll_scan_low_since is None:
+                # 強勁下降至娃娃高度：先降到 68cm（同時涵蓋椅上 55cm、Marker 1 90cm、地上 15cm）；
+                # 若在低空待超過 2.2s 仍未鎖定（可能娃娃坐地上 15cm），自動再下探至 50cm！
+                if cur_alt <= cfg.S1_DOLL_SCAN_ALT_CM + 16 and ctx.doll_scan_low_since is None:
                     ctx.doll_scan_low_since = now
+                low_wait = (now - ctx.doll_scan_low_since) if ctx.doll_scan_low_since is not None else 0.0
+                target_scan_alt = (
+                    cfg.S1_DOLL_SCAN_LOW_ALT_CM
+                    if (ctx.wall_route is None and low_wait >= 2.2)
+                    else cfg.S1_DOLL_SCAN_ALT_CM
+                )
+                up_speed = height_hold_rc(
+                    cur_alt, target_scan_alt, tol_cm=8.0, kp=0.85, min_rc=14, max_rc=26
+                )
 
                 yolo_tag = "ACTIVE" if cur_alt <= cfg.S1_DOLL_SCAN_START_ALT_CM else f"WAIT_ALT<={cfg.S1_DOLL_SCAN_START_ALT_CM}"
                 status_text = (
-                    f"S1 Descend & Scan Doll [{yolo_tag}] Alt:{cur_alt}->{cfg.S1_DOLL_SCAN_ALT_CM}cm | "
+                    f"S1 Descend & Scan Doll [{yolo_tag}] Alt:{cur_alt}->{target_scan_alt}cm | "
                     f"Votes:{doll_votes} | Route:{ctx.wall_route or '?'}"
                 )
                 m1_z_str = f"Z={m1_pose['dist']:.0f}" if m1_pose is not None else "none"
@@ -1139,12 +1149,14 @@ def main():
                     if active_auto:
                         if ctx.lost_marker_frames <= 60:
                             fwd_speed = -12 if ctx.lost_marker_frames <= 40 else 0
-                            if ctx.last_m1_y_err < -10.0 and cur_alt > 95:
+                            if ctx.last_m1_y_err < -10.0 and cur_alt > 65:
                                 up_speed = -18
-                            elif ctx.last_m1_y_err > 10.0 and cur_alt < 155:
+                            elif ctx.last_m1_y_err > 10.0 and cur_alt < 150:
                                 up_speed = 18
                             else:
-                                up_speed = height_hold_rc(cur_alt, 120.0, tol_cm=10.0, kp=0.8, min_rc=14, max_rc=20)
+                                up_speed = height_hold_rc(
+                                    cur_alt, float(cfg.M1_HEIGHT_CM), tol_cm=10.0, kp=0.8, min_rc=14, max_rc=20
+                                )
                             if abs(ctx.last_m1_x_err) > 8.0:
                                 lr_speed = 12 if ctx.last_m1_x_err > 0 else -12
                         else:
@@ -1297,11 +1309,11 @@ def main():
                     debug_detail = status_text
 
             # ==========================================================
-            # STAGE 3: 後退 ~300cm 飛越桌子 -> 看到桌後人臉 -> 進第四段右轉 90°
+            # STAGE 3: 後退 ~300cm 飛越 95cm 桌子 -> 新版 face1.py 看到人臉 -> 進第四段右轉並降至 88cm 迎對 85cm Marker 3
             # ==========================================================
             elif ctx.state == S3_BACKUP_FACE:
-                faces = face_det.detect(gray)
-                FaceDetector.draw(display_frame, faces)
+                faces = face_det.detect(display_frame)
+                FaceDetector.draw(display_frame, faces, rejected=face_det.last_rejected)
                 yaw_err = wrap_deg(ctx.wall_yaw - curr_yaw)
                 yaw_cmd = int(max(-20, min(20, round(yaw_err * cfg.YAW_HOLD_KP))))
                 up_speed = height_hold_rc(
@@ -1347,14 +1359,14 @@ def main():
                     )
 
             # ==========================================================
-            # STAGE 4: 右轉 90° -> 對齊板前 Marker 3 -> 下降鑽過板子 -> 看娃娃 -> 多 Marker 4 左右降落
+            # STAGE 4: 右轉 90° 並降至 ~88cm -> 對齊 85cm Marker 3 -> 降 25~30cm 至 ToF<=56cm 鑽過板下 -> 看娃娃 -> 90~165cm 雙 Marker 4 降落
             # ==========================================================
             elif ctx.state == S4_ROTATE_90:
                 yaw_err = wrap_deg(ctx.stage4_yaw - curr_yaw)
                 yaw_cmd = turn_yaw_pid.update(yaw_err)
-                # 旋轉期間維持中空高度 (~115cm)，轉完直接面向板子前的 Marker 3
+                # 旋轉同時從桌上方 (~125cm) 降至 88cm，剛好迎面正對離地 85cm 的板前 Marker 3！
                 up_speed = height_hold_rc(
-                    cur_alt, cfg.S4_CRUISE_HEIGHT_CM, tol_cm=12.0, kp=0.6, min_rc=12, max_rc=14
+                    cur_alt, cfg.S3_POST_FACE_ALT_CM, tol_cm=10.0, kp=0.7, min_rc=13, max_rc=18
                 )
 
                 if abs(yaw_err) <= cfg.S4_YAW_TOL_DEG:
@@ -1417,7 +1429,7 @@ def main():
                     yaw_err = wrap_deg(ctx.stage4_yaw - curr_yaw)
                     yaw_cmd = int(max(-20, min(20, round(yaw_err * cfg.YAW_HOLD_KP))))
                     up_speed = height_hold_rc(
-                        cur_alt, cfg.S4_CRUISE_HEIGHT_CM, tol_cm=12.0, kp=0.6, min_rc=12, max_rc=14
+                        cur_alt, float(cfg.S4_BOARD_HEIGHT_CM), tol_cm=10.0, kp=0.7, min_rc=13, max_rc=16
                     )
                     fwd_speed = cfg.S4_M3_SEARCH_FWD_RC if state_elapsed < 3.5 else 0
                     status_text = f"S4 Searching Board M{cfg.ARUCO_ID_S4_BOARD} ({state_elapsed:.1f}s) | IDs:{ids_seen_list}"
