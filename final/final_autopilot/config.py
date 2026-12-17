@@ -48,7 +48,7 @@ S4_M4_HEIGHT_MIN_CM = 90      # 第四段 Marker 4 最低離地高度
 S4_M4_HEIGHT_MAX_CM = 165     # 第四段 Marker 4 最高離地高度
 
 WALL_TARGET_DIST = 95.0       # 牆面起點/終點 ArUco 3D 對齊目標距離 (cm)
-S4_M3_ALIGN_DIST_CM = 105.0   # 第四段對齊板子前 Marker 3 的目標距離 (cm)
+S4_M3_ALIGN_DIST_CM = 90.0    # 第四段對齊板子前 Marker 3 的目標距離 (cm，原 105->90 減少盲飛距離)
 S4_LAND_TARGET_DIST = 65.0    # 第四段對準 Marker 4 降落距離 (cm，桌子與板子距 50cm)
 MIN_LAND_DIST = 45.0          # 降落時離板子最小安全距離 (cm)
 ARUCO_YAW_USE_DIST_CM = 130.0 # Z > 此距離時改由 IMU 維持航向，防止遠距 ArUco 平面 PnP 鏡像翻轉甩機頭
@@ -169,14 +169,15 @@ CROSS_DEADBAND = 4.0
 CORRECTION_LIMIT = 14         # 原 11 -> 14
 MAX_TOTAL_RC = 30             # 原 26 -> 30
 
-# 線寬感知距離保護（加強至 -10/-13/+10 突破 Tello FB 死區，防 95cm 漂近至 49cm）
+# 線寬感知距離保護（v5 調寬容忍範圍避免 8->10px 單像素量化或轉角加粗就誤後退，見 2202 351f FB<0）
 LINE_WIDTH_DEFAULT_PX = 10.0
-LINE_WIDTH_NEAR_RATIO = 1.25
-LINE_WIDTH_VERY_NEAR = 1.42
-LINE_WIDTH_FAR_RATIO = 0.76
-FB_NEAR_RC = -10
-FB_VERY_NEAR_RC = -13
-FB_FAR_RC = 10
+LINE_WIDTH_MIN_REF_PX = 9.5   # 參考線寬下限，防對齊稍遠時 ref=8.0px 導致轉角 10px 誤判過近
+LINE_WIDTH_NEAR_RATIO = 1.55  # 原 1.25 -> 1.55（僅於真正靠近牆 <60cm 才微退）
+LINE_WIDTH_VERY_NEAR = 1.85   # 原 1.42 -> 1.85（<50cm 緊急拉開）
+LINE_WIDTH_FAR_RATIO = 0.72
+FB_NEAR_RC = -8
+FB_VERY_NEAR_RC = -12
+FB_FAR_RC = 8
 
 # 骨架剪枝與三岔口判別（徹底剪除 25~32px 尖角實心黑三角突刺，適用 > 與 < 兩側路線）
 SPUR_LENGTH = 38              # 原 24 -> 38
@@ -218,18 +219,27 @@ END_CONFIRM_FRAMES = 3
 LOST_LINE_RECOVER_FRAMES = 50
 
 # ==========================================
-# 第三段 (10%)：自 Marker 2 (115cm) 後退 300cm 飛越桌子 (95cm) -> 看到人臉後降至 85~90cm 迎對 Marker 3
+# 第三段 (10%)：自 Marker 2 (115cm) 後退 300cm 飛越桌子 (95cm) -> 再退 100cm 至第四段板前中心線 -> 迎對 Marker 3
 # ==========================================
 S3_BACKUP_MIN_HEIGHT_CM = 125   # 飛越 95cm 桌子時維持 125~130cm（高出桌面 ~30cm）
-S3_BACKUP_RC = 24               # 後退速度 (300cm 長距，FB = -24)
-S3_MIN_BACKUP_S = 2.5           # 離開牆面至少此秒數後才受理人臉觸發
-S3_FACE_CLEAR_DIST_CM = 85.0    # 看到桌後人臉並確認已越過桌子（約在桌後 100cm 走廊）
-S3_POST_FACE_EXTRA_S = 0.8      # 看到人臉後若距離仍偏近，補退秒數上限
-S3_MAX_BACKUP_S = 13.0          # 300cm 後退最大超時保護 (s)
-S3_POST_FACE_ALT_CM = 88        # 第三段看到人臉後先往下至此高度（剛好對準離地 85cm 的 Marker 3！）
+S3_BACKUP_RC = 26               # 後退速度 (v5 由 24 提至 26，加快 300+100cm 長距後退)
+S3_MIN_BACKUP_S = 6.5           # 離開牆面至少此秒數後才檢視人臉（防止尚未過桌誤觸發）
+S3_TABLE_DIP_TOF_CM = 75        # 飛越 95cm 桌子時 ToF 驟降至 ~31~45cm (<75cm 判定已抵桌上方)
+S3_TABLE_CLEAR_TOF_CM = 105     # 離開桌後緣 ToF 回升 >=105cm 判定已飛過桌子
+S3_TABLE_FALLBACK_S = 9.2       # 若未觸發 ToF 落差，至少後退此秒數才視為已越過桌子
+S3_POST_TABLE_MIN_S = 3.0       # 越過桌後緣後至少再退 3.0s (~85cm) 才允許中央人臉觸發右轉
+S3_POST_TABLE_AUTO_S = 3.8      # 越過桌後緣後若未見合法臉，滿 3.8s (~105cm) 自動右轉對準 ID3 板中心
+S3_FACE_CLEAR_DIST_CM = 95.0    # 看到桌後人臉距離門檻 (cm)
+S3_FACE_MIN_SKIN = 0.58         # Stage 3 高膚色純度門檻（實場 A4 人臉 71~99%，徹底拒絕 2202 46% 褲椅誤報）
+S3_FACE_MIN_HITS = 3            # Stage 3 要求連續命中 3 次以上（防偶發誤報）
+S3_FACE_CENTER_X_MIN = 0.28     # Stage 3 只採信畫面中央區人臉 (cx >= 28% 寬)，拒絕左側場邊路人誤報 (cx=22%)
+S3_FACE_CENTER_X_MAX = 0.75     # Stage 3 只採信畫面中央區人臉 (cx <= 75% 寬)
+S3_POST_FACE_EXTRA_S = 1.0      # 看到合法臉後若距離仍偏近，補退秒數上限
+S3_MAX_BACKUP_S = 16.0          # 300+100cm 後退總超時保護 (s，原 13.0 -> 16.0)
+S3_POST_FACE_ALT_CM = 88        # 第三段完成後降至此高度（剛好對準離地 85cm 的 Marker 3！）
 
 # ==========================================
-# 第四段 (15%)：右轉 90° -> 對齊 85cm Marker 3 -> 降 25cm 至 ToF<=58cm 鑽過板下 -> 看娃娃 -> 90~165cm 雙 Marker 4 降落
+# 第四段 (15%)：右轉 90° -> 對齊 85cm Marker 3 -> 降 25cm 至 ToF<=56cm 徹底鑽過板下 -> 辨識娃娃 -> 快速上升至 145cm 一次看雙 Marker 4 -> 純左右橫移對齊降落
 # ==========================================
 S4_TURN_DEG = 90.0              # 順時針右轉 90° (面對 85cm Marker 3 與板子)
 S4_YAW_TOL_DEG = 5.0
@@ -246,18 +256,24 @@ S3_LOW_TARGET_TOF_CM = 56       # 自 85cm 板下緣再「降 25~30cm」-> ToF 5
 S3_DESCEND_CONFIRM_FRAMES = 5
 S3_DESCEND_MAX_S = 4.5
 
-S4_UNDER_BOARD_RC = 24          # 鑽過 85cm 板子下方的前進速度
-S4_UNDER_BOARD_TIME_S = 2.4     # 鑽過板子下方的前進時間 (s)
+S4_UNDER_BOARD_RC = 26          # 鑽過 85cm 板子下方的前進速度 (原 24 -> 26)
+S4_UNDER_BOARD_TIME_S = 4.4     # 徹底穿過板子並留 45~50cm 背面餘裕的前進時間（原 2.4s 只飛 65cm 撞白板背面！）
 S4_LOW_HOLD_MIN_TOF = 42        # 鑽板子時高度容許下限 (cm)
-S4_LOW_HOLD_MAX_TOF = 66        # 鑽板子時高度容許上限 (cm，距 85cm 板底留 19cm 餘裕)
+S4_LOW_HOLD_MAX_TOF = 64        # 鑽板子時高度容許上限 (cm，距 85cm 板底留 21cm 餘裕)
 
-S4_SCAN_HEIGHT_CM = 100         # 通過板子後爬升至此高度辨識娃娃與 Marker 4
-S4_SCAN_CREEP_RC = 10           # 尚未看到娃娃且距離 Marker 4 尚遠時緩慢推進
-S4_DOLL_TIMEOUT_S = 7.0         # 辨識第四段娃娃超時保護 (s)
+S4_SCAN_HEIGHT_CM = 72          # 通過板子後先於 72cm 穩定懸停辨識椅上娃娃（2205/2209 實測 2.3~2.9s 即鎖定）
+S4_SCAN_CREEP_RC = 8            # 2.5s 內尚未看到娃娃才極慢微調前進（防撞椅子）
+S4_DOLL_TIMEOUT_S = 7.5         # 辨識第四段娃娃超時保護 (s)
 
-S4_CRUISE_HEIGHT_CM = 125       # Marker 4 高度範圍 90~165cm；125cm 為正中點，±50cm 視野全覆蓋！
-S4_SIDE_SHIFT_RC = 22           # 若畫面未同時看到兩個 Marker 4，先往目標側橫移切道
-S4_SIDE_SHIFT_TIME_S = 1.1      # 切道時間 (s)
+S4_VANTAGE_HEIGHT_CM = 145      # 鎖定娃娃後快速垂直上升至此高度，一次同時看清楚左右兩個 Marker 4（見 racetrack-id4.mp4）
+S4_VANTAGE_CLIMB_RC = 32        # 快速垂直上升速度 (UD=+32, LR=0, FB=0, 嚴鎖 stage4_yaw 零轉向)
+S4_VANTAGE_MIN_BOTH_ALT_CM = 115  # 上升達此高度以上且同時看到 2 個 Marker 4 即直接鎖定目標側
+S4_VANTAGE_SCAN_HOLD_S = 2.0    # 抵達 145cm 後最多停留掃描雙 ID4 的秒數；超時才啟動純左右橫移切道
+S4_VANTAGE_MAX_S = 5.5          # 快速上升掃描雙 ID4 總超時保護 (s)
+
+S4_CRUISE_HEIGHT_CM = 135       # 對齊 Marker 4 巡航高度（Marker 4 範圍 90~165cm，135cm 兼顧安全飛越 95cm 桌子）
+S4_SIDE_SHIFT_RC = 22           # 若 145cm 仍未同時看到兩個 Marker 4，純左右橫移切道（嚴禁轉向）
+S4_SIDE_SHIFT_TIME_S = 1.1      # 切道時間 (s，期間若看到 2 個 ID4 立刻中止盲移鎖定目標)
 S4_APPROACH_FWD_RC = 14         # 尚未鎖定 Marker 4 時穩定前進尋找速度（避免 2113 只走 0.65s 就原地卡 14s）
 S4_APPROACH_SEEK_MAX_FRAMES = 120  # 切道後找不到 Marker 4 時最多持續溫和前探幀數 (~4.0s)
 
