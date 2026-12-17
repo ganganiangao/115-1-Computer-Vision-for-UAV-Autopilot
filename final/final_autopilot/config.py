@@ -8,22 +8,21 @@ centralized here for quick tuning during EAB06 practice.
 import os
 
 # ==========================================
-# 路徑設定（一律相對於 final/ 根目錄，不覆蓋 lab8 / lab9 / lab11）
+# 路徑設定（完全獨立打包於 final_autopilot/ 內，不依賴外部 lab8 / lab9 / lab11）
 # ==========================================
 PKG_DIR = os.path.dirname(os.path.abspath(__file__))
 FINAL_ROOT = os.path.dirname(PKG_DIR)
+ASSETS_DIR = os.path.join(PKG_DIR, "assets")
 
-# 相機內參：一律使用 Tello 無人機校正檔 lab11/calibration_result.xml
-CALIB_XML = os.path.join(FINAL_ROOT, "lab11", "calibration_result.xml")
+# 相機內參：一律使用 Tello 無人機校正檔
+CALIB_XML = os.path.join(ASSETS_DIR, "calibration_result.xml")
 
-# Lab8 人臉 Haar cascade
-HAAR_CASCADE_XML = os.path.join(FINAL_ROOT, "lab8", "haarcascade_frontalface_default.xml")
+# 人臉 Haar cascade（face1.py 使用）
+HAAR_CASCADE_XML = os.path.join(ASSETS_DIR, "haarcascade_frontalface_default.xml")
 
-# Lab9 YOLOv7 模型與權重（卡比獸 Snorlax / 薑餅人 gingerbread man）
-YOLO_REPO_DIR = os.path.join(FINAL_ROOT, "lab9")
-YOLO_WEIGHTS = os.path.join(
-    FINAL_ROOT, "lab9", "runs", "train", "yolov7-lab09", "weights", "best.pt"
-)
+# YOLOv7 精簡推論模組與權重（卡比獸 Snorlax / 薑餅人 gingerbread man）
+YOLO_REPO_DIR = os.path.join(PKG_DIR, "yolov7")
+YOLO_WEIGHTS = os.path.join(ASSETS_DIR, "best.pt")
 
 # 實驗輸出根目錄：final/results/YYYY-MM-DD-HHMM_<名稱>/
 RESULTS_ROOT = os.path.join(FINAL_ROOT, "results")

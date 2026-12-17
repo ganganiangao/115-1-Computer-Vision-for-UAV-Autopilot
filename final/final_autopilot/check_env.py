@@ -75,11 +75,12 @@ def main():
         print(f"[CHECK]   torch.cuda.is_available()      : {torch.cuda.is_available()} (無 CUDA 筆電將自動使用 CPU 非同步推論)")
 
     print("-" * 72)
-    # 檢查必要檔案
+    # 檢查必要檔案（全部內建於 final_autopilot/assets 與 final_autopilot/yolov7）
     for label, path in [
         ("Tello 相機校正檔", cfg.CALIB_XML),
-        ("Lab8 Haar 人臉模型", cfg.HAAR_CASCADE_XML),
-        ("Lab9 YOLOv7 權重", cfg.YOLO_WEIGHTS),
+        ("Haar 人臉模型", cfg.HAAR_CASCADE_XML),
+        ("YOLOv7 推論模組", os.path.join(cfg.YOLO_REPO_DIR, "models", "experimental.py")),
+        ("YOLOv7 娃娃權重", cfg.YOLO_WEIGHTS),
     ]:
         exists = os.path.exists(path)
         tag = "[OK]     " if exists else "[MISSING]"
@@ -87,10 +88,10 @@ def main():
         if not exists:
             warnings.append(f"找不到必要檔案: {path}")
 
-    # 若套件齊全，實測載入 best.pt 並用 lab9 測試圖實測推論速度與分類
+    # 若套件齊全，實測載入 best.pt 並驗證推論速度
     if not missing and os.path.exists(cfg.YOLO_WEIGHTS):
         print("-" * 72)
-        print("[TEST] 實測載入新版 lab9 best.pt 並測試推論...")
+        print("[TEST] 實測載入獨立打包的 best.pt 並測試推論...")
         try:
             from .doll_detector import AsyncDollDetector
         except ImportError:
@@ -98,14 +99,13 @@ def main():
         det = AsyncDollDetector(enabled=True)
         if det.available:
             print(f"[OK]   YOLOv7 載入成功 ({det.device.upper()})！類別: {det.names} | cls_conf={det.cls_conf}")
-            sample_img = os.path.join(cfg.YOLO_REPO_DIR, "runs", "train", "yolov7-lab09", "test_batch0_labels.jpg")
+            sample_img = os.path.join(cfg.FINAL_ROOT, "lab9", "runs", "train", "yolov7-lab09", "test_batch0_labels.jpg")
             if os.path.exists(sample_img):
                 import cv2
                 mosaic = cv2.imread(sample_img)
                 if mosaic is not None:
                     mh, mw = mosaic.shape[:2]
                     th, tw = mh // 4, mw // 4
-                    # 使用實景比例圖格（卡比獸正面坐椅、薑餅人坐椅），模擬實飛遠近大小
                     sn_tile = mosaic[2 * th : 3 * th, 0:tw]
                     gb_tile = mosaic[0:th, 0:tw]
                     p1, ms1 = det.infer_sync(sn_tile)
@@ -119,6 +119,15 @@ def main():
                         f"Snorlax格={s1} | Ginger格={s2} "
                         f"(跳幀 1/{cfg.YOLO_EVERY_N_FRAMES}f / >={cfg.YOLO_MIN_INTERVAL_S:.2f}s)"
                     )
+            else:
+                import numpy as np
+                dummy = np.zeros((480, 640, 3), dtype=np.uint8)
+                _, ms = det.infer_sync(dummy)
+                eff_fps = 1000.0 / max(1e-3, ms)
+                print(
+                    f"[OK]   實測推論成功 (合成畫面): {ms:.1f}ms ({eff_fps:.1f} FPS) "
+                    f"(跳幀 1/{cfg.YOLO_EVERY_N_FRAMES}f / >={cfg.YOLO_MIN_INTERVAL_S:.2f}s)"
+                )
             det.close()
         else:
             warnings.append(f"YOLOv7 載入失敗: {det.load_error}")
@@ -135,7 +144,7 @@ def main():
         for w in warnings:
             print(f"  - {w}")
     else:
-        print("所有 Final 賽道環境與模型檢查全部通過！可直接執行 final_autopilot/final_v1_rec.py")
+        print("所有 Final 賽道環境與模型檢查全部通過！可直接執行 final_autopilot/final_v2_rec.py")
     print("=" * 72)
 
 
