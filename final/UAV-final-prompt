@@ -1,0 +1,17 @@
+我現在要完成~/115-1-Computer-Vision-for-UAV-Autopilot/lab11/Final  Lab11.pdf 的期末賽道
+期末賽道的地圖較複雜，先把你對賽道的理解輸出到 final_racetrack.md (有任何不確定的部分先詢問)，現階段請先閱讀檔案並產生 final_racetrack.md，列出你所有不確定的參數與問題，等我回覆確認後再開始寫程式。
+期末賽道應該會使用 lab8/、lab9/、lab11/的資料。
+使用的無人機：Tello EDU (硬體與通訊規格請參考 Tello-EDU-spec.txt)
+無人機會連線到筆電，筆電目前跑 lab9/的FPS大約是 11.0 左右，要考慮這點，只在需要的階段（Marker 1 前辨識娃娃、第 4 段過板子後辨識娃娃）才啟動 YOLOv7 推論
+
+要有手動緊急接管，可參考 midterm/
+最好有一個 --dry-run 模式（只開鏡頭不發起飛指令，方便在地上測邏輯與 FPS），如果有使用狀態機，要能夠有按鍵可以跳到想測試的state，方便單獨測試不同賽段。
+
+每次飛行都幫我產生results/，我要看飛行的紀錄
+results/ 底下每個實驗資料夾一律命名為 YYYY-MM-DD-HHMM_<名稱>（例：2026-11-30-1415_fix_yawdeg），日期時間 = 該實驗第一個輸出檔產生的時間，方便依時間排序。新實驗建資料夾時用 date +%F-%H%M 取得。
+在飛行過程中多印出各種飛行時的資訊(log)方便後續debug知道失敗的原因在哪。除了終端機輸出，同時寫入 results/YYYY-MM-DD-HHMM_<名稱>/flight.log 與結構化的 telemetry.csv（包含：時間戳記 t、當前狀態 state、偵測到的 marker_ids、人臉/娃娃偵測結果與信心度、誤差值 err_x, err_y、送出的 RC 指令 lr, fb, ud, yaw、當下 FPS）
+輸出無人機回傳的鏡頭畫面和渲染的飛行資訊，變成一個record.mp4檔(我要看)或者其他方便你讀取的方式(例如在狀態切換、偵測到目標、或發生異常時，另外存下關鍵影格到 results/YYYY-MM-DD-HHMM_<名稱>/frames/ )，主要用作後續debug用，所以要包含RGB(左)和處理後的影像畫面(右)。
+
+
+當每次飛行後，我會指名是哪一次飛行及遇到的狀況，要從這些飛行的輸出的去判斷問題在哪裡，以及怎麼解決到該次飛行實驗的資料夾底下，名字叫做 fix.md
+每次修改之後都幫我做一個 git commit，commit 資訊寫清楚明瞭，不需要 push到 remote，我判斷可以後會自行 push。

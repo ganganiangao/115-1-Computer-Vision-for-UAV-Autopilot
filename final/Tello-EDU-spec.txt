@@ -1,0 +1,12 @@
+Tello EDU 硬體與飛行規格
+重量與定位：含槳葉與電池約 80 克，內建紅外線測距（ToF）與氣壓高度計
+飛行性能：最大飛行時間約 13 分鐘、最大距離 100 公尺、最高速度 8 m/s、最大高度 30 公尺
+相機：500 萬像素，支援拍照（JPG）與錄影（MP4），在一般 AP 模式下可即時回傳視訊串流
+通訊架構與 UDP Ports（SDK 2.0）
+預設連線：筆電連上無人機 Wi-Fi（AP 模式）後，無人機預設 IP 為 192.168.10.1
+指令控制（Command & Response）：UDP Port 8889（發送任何指令前需先送出 command 進入 SDK 模式）
+狀態回傳（Telemetry State）：UDP Port 8890（持續回傳電量 bat、氣壓 baro、高度 h、ToF 距離 tof、三軸速度 vgx/vgy/vgz、高低溫 templ/temph 等字串）
+影像串流（Video Stream）：UDP Port 11111（送出 streamon 後開始回傳影像串流）
+Python / djitellopy 開發常用特性
+移動指令限制：up / down / left / right / forward / back 單次距離範圍為 20–500 cm；go x y z speed 的速度範圍為 10–100 cm/s
+即時速度控制：send_rc_control(lr, fb, ud, yaw) 四通道即時速度控制
