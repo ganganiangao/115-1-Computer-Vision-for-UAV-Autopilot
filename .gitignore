@@ -6,3 +6,6 @@ __pycache__/
 # 壓縮檔與影音輸出
 *.zip
 *.mp4
+
+# 期末飛行紀錄：只提交 log、csv、fix.md
+final/results/*/frames/
