@@ -1,7 +1,7 @@
 # Final 飛行實驗記錄與除錯報告 (`2026-12-17-2053_final_v3`)
 
 - **建立時間**：`2026-12-17 20:53:22`
-- **實驗名稱**：`final_v3`
+- **實驗名稱**：`final_v3`（走廊第一段全流程模擬）
 - **總影格數**：`1425` 幀（掉幀：`0`，時長：`69.3s`）
 - **牆面路線 (Stage 2)**：`gingerbread`
 - **降落娃娃 (Stage 4)**：`未鎖定`
@@ -15,22 +15,24 @@
 
 | 幀號 | 時間 (s) | 模式 | 狀態 | 備註 |
 |---|---|---|---|---|
-| `F:1` | `9.15s` | `IDLE` | `S1_SEARCH_FACE` | S1 Searching Face... (4.2s/12s) |
-| `F:263` | `18.04s` | `FLYING` | `S1_CLIMB_BOARD` | S1 Face Triggered (136cm<=140cm) -> Climb 210cm! |
-| `F:342` | `20.68s` | `FLYING` | `S1_CROSS_BOARD` | S1 Climbing Board: Alt=210cm / 210cm (2.7s) |
-| `F:467` | `24.91s` | `FLYING` | `S1_DESCEND_SCAN_DOLL` | S1 Crossing Board [PRE-BOARD] (4.2s) / M1:none |
-| `F:845` | `37.81s` | `FLYING` | `S1_ALIGN_M1` | S1 Descend & Scan Doll [ACTIVE] Alt:132->68cm / Votes:{'snorlax': 0, 'gingerbread': 3} / Route:gingerbread |
-| `F:1187` | `57.52s` | `FLYING` | `S2_WALL_TRACK` | S1 Align M1 Z:97 X:+4 Y:-0 Yaw:-0 (6/6) / Route:gingerbread |
+| `F:1` | `9.15s` | `IDLE` | `S1_SEARCH_FACE` | 待機等待起飛 |
+| `F:263` | `18.04s` | `FLYING` | `S1_CLIMB_BOARD` | **成功！** `v3` 新人臉測距於 `136cm <= 140cm` 精準觸發爬升 |
+| `F:342` | `20.68s` | `FLYING` | `S1_CROSS_BOARD` | `2.7s` 達 `Alt=210cm` 開始前飛 |
+| `F:467` | `24.91s` | `FLYING` | `S1_DESCEND_SCAN_DOLL` | `4.2s` 後轉入降高掃娃娃 |
+| `F:845` | `37.81s` | `FLYING` | `S1_ALIGN_M1` | 辨識出手持平板薑餅人 (`conf=0.86`, `3/3`) 鎖定 `gingerbread` |
+| `F:1187` | `57.52s` | `FLYING` | `S2_WALL_TRACK` | 精準對齊 Marker 1 (`Z:97 X:+4 Y:0 Yaw:0`) 進入 Stage 2 |
 
 ---
 
-## 二、問題現象與影格證據（賽後除錯填寫）
+## 二、問題現象與影格證據
 
-- [ ] Stage 1（人臉偵測距離、飛越板子高度、Marker 1 與娃娃辨識）
-- [ ] Stage 2（牆面追線速度、岔口辨識、銳角過彎、離牆距離）
-- [ ] Stage 3（後退飛越桌子、人臉觸發下降時機與低空高度）
-- [ ] Stage 4（右轉 90°、鑽板子下方、辨識娃娃、多 Marker 3 選擇與降落）
+1. **Stage 1 全程驗證通過**：
+   - `v3` 修正後的人臉觸發（`F:263`）、爬升 `210cm`（`F:342`）、降高辨識薑餅人（`F:845`, `0.86`）、對齊 Marker 1（`F:1187`）全數成功自動切換。
+2. **Stage 2 (`F:1187..1255`) 顯示 `UNKNOWN FORK - HOVER`**：
+   - 檢視 `F:1187` 與 `F:1260` 畫面：本次在走廊以手持平板模擬 Marker 1，操作者身穿全黑外套，二值化遮罩中整件黑色外套變成佔滿畫面的巨大白色區塊，後方無真實牆面黑線，因此進入 Stage 2 後安全懸停屬預期行為。
 
-## 三、修正方案（下一版調整項）
+---
 
-- （待依本次錄影與 CSV 分析後填入）
+## 三、修正方案（納入 `final_v4_rec.py`）
+
+- Stage 1 邏輯運作正常；針對 `S1_ALIGN_M1` 遠距對齊（本趟由 `Z=555cm` 逼近）同步套用「`Z > 130cm` 維持 IMU Yaw 防 PnP 鏡像翻轉」保護。

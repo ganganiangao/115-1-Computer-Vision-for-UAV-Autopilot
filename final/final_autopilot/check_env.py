@@ -144,7 +144,7 @@ def main():
         for w in warnings:
             print(f"  - {w}")
     else:
-        print("所有 Final 賽道環境與模型檢查全部通過！可直接執行 final_autopilot/final_v3_rec.py")
+        print("所有 Final 賽道環境與模型檢查全部通過！可直接執行 final_autopilot/final_v4_rec.py")
     print("=" * 72)
 
 

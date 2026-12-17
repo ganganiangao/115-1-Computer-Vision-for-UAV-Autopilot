@@ -51,6 +51,10 @@ WALL_TARGET_DIST = 95.0       # 牆面起點/終點 ArUco 3D 對齊目標距離 
 S4_M3_ALIGN_DIST_CM = 105.0   # 第四段對齊板子前 Marker 3 的目標距離 (cm)
 S4_LAND_TARGET_DIST = 65.0    # 第四段對準 Marker 4 降落距離 (cm，桌子與板子距 50cm)
 MIN_LAND_DIST = 45.0          # 降落時離板子最小安全距離 (cm)
+ARUCO_YAW_USE_DIST_CM = 130.0 # Z > 此距離時改由 IMU 維持航向，防止遠距 ArUco 平面 PnP 鏡像翻轉甩機頭
+ARUCO_YAW_MAX_FLIP_DEG = 32.0 # Marker yaw_diff 超過此值視為鏡像翻轉異常，改回 IMU 保護
+ARUCO_YAW_IMU_GUARD_DEG = 22.0 # 機身偏離 IMU 目標超過此角度時強制由 IMU 拉回
+ARUCO_YAW_MAX_RC = 15         # 近距對齊時 ArUco Yaw 修正上限（防劇烈甩尾失鎖）
 
 # 飛行高度與邊界安全保護
 MIN_SAFE_TOF_CM = 35          # 防撞地板 ToF 最低高度 (cm)
@@ -82,9 +86,9 @@ FACE_RANGE_CM = (20.0, 350.0)
 # Lab9 YOLOv7 娃娃偵測參數（整合新版 lab9_video.py 分類門檻 + 跳幀非同步推論）
 # ==========================================
 YOLO_IMG_SIZE = 640           # 預設 640 (~10-11 FPS CPU)；也可用 --yolo-size 448 (~15 FPS) 或 1280
-YOLO_CONF_THRES = 0.38        # 共通預設信心門檻
-YOLO_CONF_SNORLAX = 0.38      # Snorlax (class 0) 專用門檻（實測 F:641 半切卡比獸已達 0.51）
-YOLO_CONF_GINGER = 0.42       # gingerbread man (class 1) 專用門檻（搭配超大木牆框濾除防誤報）
+YOLO_CONF_THRES = 0.35        # 共通預設信心門檻
+YOLO_CONF_SNORLAX = 0.33      # Snorlax (class 0) 專用門檻（2121 實景實體卡比獸達 0.35~0.69，背景雜訊僅 0.07）
+YOLO_CONF_GINGER = 0.48       # gingerbread man (class 1) 專用門檻（2059/2121 實景實體薑餅人達 0.59~0.93，防膚色手掌誤報）
 YOLO_IOU_THRES = 0.65         # 對齊新版 lab9_video.py (--iou 0.65)
 YOLO_MAX_BOX_AREA_RATIO = 0.36  # 剔除面積 > 36% 的木牆/背景全畫面誤報框（1820 實飛誤報達 88~96%）
 YOLO_MAX_BOX_W_RATIO = 0.65     # 剔除寬度 > 65% 畫面的背景誤報框
@@ -254,7 +258,8 @@ S4_DOLL_TIMEOUT_S = 7.0         # 辨識第四段娃娃超時保護 (s)
 S4_CRUISE_HEIGHT_CM = 125       # Marker 4 高度範圍 90~165cm；125cm 為正中點，±50cm 視野全覆蓋！
 S4_SIDE_SHIFT_RC = 22           # 若畫面未同時看到兩個 Marker 4，先往目標側橫移切道
 S4_SIDE_SHIFT_TIME_S = 1.1      # 切道時間 (s)
-S4_APPROACH_FWD_RC = 18         # 尚未鎖定 Marker 4 時前進尋找速度
+S4_APPROACH_FWD_RC = 14         # 尚未鎖定 Marker 4 時穩定前進尋找速度（避免 2113 只走 0.65s 就原地卡 14s）
+S4_APPROACH_SEEK_MAX_FRAMES = 120  # 切道後找不到 Marker 4 時最多持續溫和前探幀數 (~4.0s)
 
 # ==========================================
 # 迴圈與介面常數

@@ -1,9 +1,9 @@
 # Final 飛行實驗記錄與除錯報告 (`2026-12-17-2104_final_v3`)
 
 - **建立時間**：`2026-12-17 21:04:07`
-- **實驗名稱**：`final_v3`
+- **實驗名稱**：`final_v3`（走廊模擬 — Stage 2 終點 Marker 2 -> Stage 3 後退 -> Stage 4 右轉與降高）
 - **總影格數**：`1889` 幀（掉幀：`0`，時長：`76.4s`）
-- **牆面路線 (Stage 2)**：`snorlax`
+- **牆面路線 (Stage 2)**：`snorlax`（手動跳入）
 - **降落娃娃 (Stage 4)**：`未鎖定`
 - **錄影檔**：`run_final_v3_20261217_210407.mp4`
 - **遙測檔**：`run_final_v3_20261217_210407.csv`
@@ -15,28 +15,23 @@
 
 | 幀號 | 時間 (s) | 模式 | 狀態 | 備註 |
 |---|---|---|---|---|
-| `F:1` | `9.09s` | `IDLE` | `S1_SEARCH_FACE` | S1 Searching Face... (4.0s/12s) |
-| `F:181` | `15.22s` | `IDLE` | `S1_CLIMB_BOARD` | S1 Climbing Board: Alt=81cm / 210cm (0.0s) |
-| `F:193` | `15.61s` | `FLYING` | `S1_CROSS_BOARD` | S1 Crossing Board [DIP->CLR(0/4)] (0.0s) / M1:none |
-| `F:211` | `16.25s` | `FLYING` | `S1_DESCEND_SCAN_DOLL` | S1 Descend & Scan Doll [ACTIVE] Alt:77->68cm / Votes:{'snorlax': 0, 'gingerbread': 0} / Route:? |
-| `F:226` | `16.79s` | `FLYING` | `S1_ALIGN_M1` | S1 Re-acquiring M1 (1/60) Alt:78cm / lastY:-20 / Route:None |
-| `F:262` | `18.34s` | `FLYING` | `S2_WALL_TRACK` | CENTER |
-| `F:402` | `24.98s` | `FLYING` | `S2_ALIGN_M2` | S2 Align M2 Z:633 X:-53 Y:+144 (0/6) |
-| `F:962` | `43.72s` | `FLYING` | `S3_BACKUP_FACE` | S2 Align M2 Z:84 X:-4 Y:-9 (6/6) |
-| `F:1346` | `56.77s` | `FLYING` | `S4_ROTATE_90` | S3 Backing 300cm Over Table (13.0s) / Face:none / H:120 ToF:133 |
-| `F:1466` | `60.78s` | `FLYING` | `S4_ALIGN_M3` | S4 Rotate CW 90: Curr=83 -> Target=87 (Err=+4, 6/6) |
-| `F:1660` | `67.29s` | `FLYING` | `S4_DESCEND_BOARD` | S4 Searching Board M3 (6.5s) / IDs:[] |
-| `F:1731` | `69.82s` | `HOLD` | `S4_UNDER_BOARD` | [HOLD] Emergency Hover Locked - Press [g] to Resume or [2] Land |
+| `F:402..961` | `24.98..43.72s` | `FLYING` | `S2_ALIGN_M2` | 從 `Z=633` 一路逼近並精準對齊 Marker 2 (`Z:84 X:-4 Y:-9`, `6/6`) |
+| `F:962..1345` | `43.72..56.77s` | `FLYING` | `S3_BACKUP_FACE` | 維持高空 `H=120 / ToF=137~142cm` 後退 `13.0s`（模擬走廊無正面立牌人臉，超時安全切入右轉） |
+| `F:1346..1465` | `56.77..60.78s` | `FLYING` | `S4_ROTATE_90` | 順時針右轉 90° (`Curr=-4° -> 83°`, 目標 `87°`, `6/6`) 並同步降至 ~90cm |
+| `F:1466..1659` | `60.78..67.29s` | `FLYING` | `S4_ALIGN_M3` | 走廊無 Marker 3，`6.5s` 後安全轉入 `S4_DESCEND_BOARD`（手動降落結束） |
 
 ---
 
-## 二、問題現象與影格證據（賽後除錯填寫）
+## 二、問題現象與影格證據
 
-- [ ] Stage 1（人臉偵測距離、飛越板子高度、Marker 1 與娃娃辨識）
-- [ ] Stage 2（牆面追線速度、岔口辨識、銳角過彎、離牆距離）
-- [ ] Stage 3（後退飛越桌子、人臉觸發下降時機與低空高度）
-- [ ] Stage 4（右轉 90°、鑽板子下方、辨識娃娃、多 Marker 3 選擇與降落）
+1. **Stage 2 終點 -> Stage 3 -> Stage 4 右轉 90° 全程航向與高度控制準確**：
+   - `S3_BACKUP_FACE` 飛行高度穩定維持在 `H=120 / ToF=136~142cm`（足夠安全高出 EAB06 的 95cm 桌子約 30~40cm）。
+   - `S4_ROTATE_90` 只花 `4.0s` 就精準轉完 90°（誤差僅 `4°`），同時從 `133cm` 下降到 `97cm` 迎對 85cm 板前 Marker 3。
+2. **觀察到 `S2_ALIGN_M2` 遠距 (`Z=633`) 耗時 18.7s**：
+   - 遠距時 Marker 2 PnP Yaw 略抖且期間出現短暫失鎖 (`S2 Re-acquiring M2`)，套用遠距 IMU 航向鎖定可讓逼近更直線穩定。
 
-## 三、修正方案（下一版調整項）
+---
 
-- （待依本次錄影與 CSV 分析後填入）
+## 三、修正方案（納入 `final_v4_rec.py`）
+
+- 強化 `S2_ALIGN_M2` 與 `S4_ALIGN_M3` 遠距 (`Z > 130cm`) 航向穩定度：改以 IMU 目標角保持機頭，避免遠距 PnP 鏡像翻轉。

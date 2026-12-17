@@ -237,11 +237,12 @@ def skeleton_edges(mask: np.ndarray):
     if not 0 < cv2.countNonZero(mask) < 0.45 * mask.size:
         return edges, arms
 
-    # 預先計算距離場，用以辨識並剔除寬度遠小於主黑線膠帶的牆面木板/櫃門細縫
+    # 預先計算距離場，用以辨識並剔除寬度遠小於主黑線膠帶的牆面木板/櫃門細縫，
+    # 同時只統計合理膠帶寬度區間 (1.5 < d <= 8.5)，防止高空天花板/櫃頂大片暗影 (d=11~12px) 拉爆門檻把黑膠帶整棵刪掉！
     dist_map = cv2.distanceTransform(mask, cv2.DIST_L2, 5)
-    nz_vals = dist_map[dist_map > 1.5]
-    ref_half_w = float(np.percentile(nz_vals, 85)) if len(nz_vals) >= 12 else 0.0
-    seam_half_w_thresh = max(2.1, 0.42 * ref_half_w) if ref_half_w >= 4.2 else 0.0
+    tape_vals = dist_map[(dist_map > 1.5) & (dist_map <= 8.5)]
+    ref_half_w = float(np.percentile(tape_vals, 85)) if len(tape_vals) >= 12 else 0.0
+    seam_half_w_thresh = min(2.45, max(2.1, 0.42 * ref_half_w)) if ref_half_w >= 4.2 else 0.0
 
     padded = cv2.copyMakeBorder(mask, 1, 1, 1, 1, cv2.BORDER_CONSTANT)
     sk = thin_binary(padded)
@@ -287,14 +288,17 @@ def skeleton_edges(mask: np.ndarray):
                     continue
                 if dst < 0 and not is_near_border(line[-1], mask.shape):
                     continue
-            # 細縫濾除：取線段中段避開交點處量測寬度，若遠細於膠帶主線則視為木櫃門縫剔除
-            if seam_half_w_thresh > 0.0 and len(line) >= 10:
+            # 寬度濾除：(1) 剔除細於膠帶的木櫃門縫；(2) 剔除高空天花板/櫃頂大片黑影 (如 2059 F:1879 H=240cm 頂部暗帶)
+            if len(line) >= 10:
                 trim = min(8, len(line) // 4)
                 mid_pts = line[trim : len(line) - trim] if len(line) - 2 * trim >= 3 else line
                 xs = np.clip(np.rint(mid_pts[:, 0]).astype(np.int32), 0, mw - 1)
                 ys = np.clip(np.rint(mid_pts[:, 1]).astype(np.int32), 0, mh - 1)
                 med_hw = float(np.median(dist_map[ys, xs]))
-                if med_hw < seam_half_w_thresh:
+                med_y = float(np.median(mid_pts[:, 1]))
+                if seam_half_w_thresh > 0.0 and med_hw < seam_half_w_thresh:
+                    continue
+                if med_hw > 10.5 or (med_y <= 14.0 and med_hw > 6.5):
                     continue
             key = len(edges) // 2 + 1
             edges[key], edges[-key] = line, line[::-1]
