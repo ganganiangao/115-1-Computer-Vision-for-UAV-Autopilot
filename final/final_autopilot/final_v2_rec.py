@@ -76,7 +76,7 @@ except ImportError:
 logging.getLogger("djitellopy").setLevel(logging.WARNING)
 
 # ==========================================
-# 四階段子狀態定義（v2 新增獨立 S1_DESCEND_SCAN_DOLL）
+# 四階段子狀態定義（對齊最新 Final Lab11 (1).pdf）
 # ==========================================
 S1_SEARCH_FACE = 0        # Stage 1: 前進並以 Lab8 偵測人臉
 S1_CLIMB_BOARD = 1        # Stage 1: 快速爬升至 200cm 安全越過白板
@@ -85,13 +85,14 @@ S1_DESCEND_SCAN_DOLL = 3  # Stage 1: 過板後優先降高至 ToF≈100cm、Z≈
 S1_ALIGN_M1 = 4           # Stage 1->2: 鎖定路線後以 Y-優先 3D 對齊 Marker 1
 S2_WALL_TRACK = 5         # Stage 2: 依娃娃路線追蹤牆上黑線 (Marker 1 -> Marker 2)
 S2_ALIGN_M2 = 6           # Stage 2->3: 3D 對齊終點 Marker 2（不降落）
-S3_BACKUP_FACE = 7        # Stage 3: 持續後退飛越桌子並偵測人臉
-S3_DESCEND = 8            # Stage 3->4: 看到人臉後下降至低空高度
-S4_ROTATE_90 = 9          # Stage 4: 順時針右轉 90°
-S4_UNDER_BOARD = 10       # Stage 4: 低空前進鑽過板子下方
-S4_DETECT_DOLL = 11       # Stage 4: 辨識第四段娃娃（卡比獸=左 / 薑餅人=右）
-S4_APPROACH_M3 = 12       # Stage 4: 選擇左/右 Marker 3 並 3D 對齊降落
-MISSION_DONE = 13         # 降落完成
+S3_BACKUP_FACE = 7        # Stage 3: 持續後退 (~300cm) 飛越桌子並看到桌後人臉
+S4_ROTATE_90 = 8          # Stage 4: 順時針右轉 90°（維持高度方便搜尋板前 Marker 3）
+S4_ALIGN_M3 = 9           # Stage 4: 偵測並對齊板子前方 Marker 3（X/Z/Yaw 對準）
+S4_DESCEND_BOARD = 10     # Stage 4: 對齊 Marker 3 後下降至低空 ToF<=55cm 準備鑽板子
+S4_UNDER_BOARD = 11       # Stage 4: 低空前進鑽過板子下方
+S4_DETECT_DOLL = 12       # Stage 4: 辨識第四段娃娃（卡比獸=左 / 薑餅人=右）
+S4_APPROACH_M4 = 13       # Stage 4: 處理多個 Marker 4（選左/右）並 3D 對齊降落
+MISSION_DONE = 14         # 降落完成
 
 STATE_NAMES = {
     S1_SEARCH_FACE: "S1_SEARCH_FACE",
@@ -102,11 +103,12 @@ STATE_NAMES = {
     S2_WALL_TRACK: "S2_WALL_TRACK",
     S2_ALIGN_M2: "S2_ALIGN_M2",
     S3_BACKUP_FACE: "S3_BACKUP_FACE",
-    S3_DESCEND: "S3_DESCEND",
     S4_ROTATE_90: "S4_ROTATE_90",
+    S4_ALIGN_M3: "S4_ALIGN_M3",
+    S4_DESCEND_BOARD: "S4_DESCEND_BOARD",
     S4_UNDER_BOARD: "S4_UNDER_BOARD",
     S4_DETECT_DOLL: "S4_DETECT_DOLL",
-    S4_APPROACH_M3: "S4_APPROACH_M3",
+    S4_APPROACH_M4: "S4_APPROACH_M4",
     MISSION_DONE: "MISSION_DONE",
 }
 
@@ -116,8 +118,10 @@ ARUCO_ACTIVE_STATES = {
     S1_ALIGN_M1,
     S2_WALL_TRACK,
     S2_ALIGN_M2,
+    S4_ROTATE_90,
+    S4_ALIGN_M3,
     S4_DETECT_DOLL,
-    S4_APPROACH_M3,
+    S4_APPROACH_M4,
 }
 
 
@@ -126,7 +130,7 @@ def state_to_stage(state: int) -> int:
         return 1
     if state <= S2_ALIGN_M2:
         return 2
-    if state <= S3_DESCEND:
+    if state <= S3_BACKUP_FACE:
         return 3
     return 4
 
@@ -359,7 +363,7 @@ class MissionContext:
             self.doll_scan_low_since = None
         elif new_state == S3_BACKUP_FACE:
             self.s3_face_seen_time = None
-        elif new_state == S4_APPROACH_M3:
+        elif new_state == S4_APPROACH_M4:
             self.s4_lane_locked = False
             self.s4_shift_start = None
         print(f"\n[TRANSITION] {old_name} -> {new_name}" + (f" | {reason}" if reason else ""))
@@ -561,7 +565,7 @@ def handle_keyboard(drone, key, ctx: MissionContext, follower, aruco_pids, face_
         else:
             ctx.stage4_doll = "snorlax"
             ctx.land_side = "left"
-            print("[MANUAL] 手動鎖定第四段娃娃 = 卡比獸 (snorlax) -> 降落桌子左邊 (left Marker 3)")
+            print("[MANUAL] 手動鎖定第四段娃娃 = 卡比獸 (snorlax) -> 降落桌子左邊 (left Marker 4)")
     elif key == ord("p"):
         if state_to_stage(ctx.state) <= 2:
             ctx.wall_route = "gingerbread"
@@ -569,7 +573,7 @@ def handle_keyboard(drone, key, ctx: MissionContext, follower, aruco_pids, face_
         else:
             ctx.stage4_doll = "gingerbread"
             ctx.land_side = "right"
-            print("[MANUAL] 手動鎖定第四段娃娃 = 薑餅人 (gingerbread) -> 降落桌子右邊 (right Marker 3)")
+            print("[MANUAL] 手動鎖定第四段娃娃 = 薑餅人 (gingerbread) -> 降落桌子右邊 (right Marker 4)")
     elif key == ord("w"):
         ctx.manual_cmd_until = now + cfg.MANUAL_CMD_HOLD_S
         drone.send_rc_control(0, fb_speed, 0, 0)
@@ -726,7 +730,7 @@ def parse_args():
         type=int,
         default=S1_SEARCH_FACE,
         choices=list(STATE_NAMES.keys()),
-        help="起始子狀態 (0=S1起點, 3=降高掃娃娃, 4=對齊Marker1, 7=S3後退, 9=S4右轉90度)",
+        help="起始子狀態 (0=S1起點, 3=降高掃娃娃, 4=對齊Marker1, 7=S3後退, 8=S4右轉90度, 9=對齊Marker3)",
     )
     ap.add_argument(
         "--route",
@@ -1293,7 +1297,7 @@ def main():
                     debug_detail = status_text
 
             # ==========================================================
-            # STAGE 3: 後退飛越桌子 -> 看到人臉後下降
+            # STAGE 3: 後退 ~300cm 飛越桌子 -> 看到桌後人臉 -> 進第四段右轉 90°
             # ==========================================================
             elif ctx.state == S3_BACKUP_FACE:
                 faces = face_det.detect(gray)
@@ -1305,74 +1309,53 @@ def main():
                 )
                 fwd_speed = -cfg.S3_BACKUP_RC
 
-                should_descend = False
+                should_turn = False
                 reason = ""
                 if state_elapsed >= cfg.S3_MIN_BACKUP_S and faces:
                     f0 = faces[0]
                     if ctx.s3_face_seen_time is None:
                         ctx.s3_face_seen_time = now
-                        print(f"[S3] 偵測到桌子前人臉 (dist={f0.dist_cm:.1f}cm, ToF={tof_cm}cm)")
+                        print(f"[S3] 偵測到桌後人臉 (dist={f0.dist_cm:.1f}cm, ToF={tof_cm}cm)")
                     post_t = now - ctx.s3_face_seen_time
                     clear_table = (f0.dist_cm >= cfg.S3_FACE_CLEAR_DIST_CM) or (post_t >= cfg.S3_POST_FACE_EXTRA_S)
                     if clear_table:
-                        should_descend = True
+                        should_turn = True
                         reason = f"Face seen ({f0.dist_cm:.1f}cm, post={post_t:.1f}s, ToF={tof_cm}cm)"
                 elif ctx.s3_face_seen_time is not None:
                     post_t = now - ctx.s3_face_seen_time
                     if post_t >= cfg.S3_POST_FACE_EXTRA_S:
-                        should_descend = True
+                        should_turn = True
                         reason = f"Face confirmed + post-backup ({post_t:.1f}s)"
 
                 if state_elapsed >= cfg.S3_MAX_BACKUP_S:
-                    should_descend = True
+                    should_turn = True
                     reason = f"Backup timeout ({state_elapsed:.1f}s)"
 
                 status_text = (
-                    f"S3 Backing Over Table ({state_elapsed:.1f}s) | "
+                    f"S3 Backing 300cm Over Table ({state_elapsed:.1f}s) | "
                     f"Face:{f'{faces[0].dist_cm:.0f}cm' if faces else 'none'} | H:{height_cm} ToF:{tof_cm}"
                 )
                 debug_detail = status_text
 
-                if active_auto and should_descend:
+                if active_auto and should_turn:
                     face_det.reset()
-                    ctx.enter_state(S3_DESCEND, now, reason)
-
-            elif ctx.state == S3_DESCEND:
-                yaw_err = wrap_deg(ctx.wall_yaw - curr_yaw)
-                yaw_cmd = int(max(-20, min(20, round(yaw_err * cfg.YAW_HOLD_KP))))
-                if 0 < tof_cm <= cfg.S3_LOW_TARGET_TOF_CM:
-                    ctx.confirm_counter += 1
-                    up_speed = 0
-                else:
-                    ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
-                    up_speed = -cfg.S3_DESCEND_RC
-
-                status_text = (
-                    f"S3 Descending to Low Alt: ToF={tof_cm}cm / {cfg.S3_LOW_TARGET_TOF_CM}cm "
-                    f"({ctx.confirm_counter}/{cfg.S3_DESCEND_CONFIRM_FRAMES})"
-                )
-                debug_detail = f"Descend ToF={tof_cm} H={height_cm} t={state_elapsed:.1f}s"
-
-                if active_auto and (
-                    ctx.confirm_counter >= cfg.S3_DESCEND_CONFIRM_FRAMES or state_elapsed >= cfg.S3_DESCEND_MAX_S
-                ):
                     turn_yaw_pid.reset()
                     ctx.stage4_yaw = wrap_deg(ctx.wall_yaw + cfg.S4_TURN_DEG)
                     ctx.enter_state(
                         S4_ROTATE_90, now,
-                        f"Low alt reached (ToF={tof_cm}cm) -> Rotate CW 90° to {ctx.stage4_yaw:.1f}°",
+                        f"{reason} -> Rotate CW 90° to {ctx.stage4_yaw:.1f}° (seek M{cfg.ARUCO_ID_S4_BOARD})",
                     )
 
             # ==========================================================
-            # STAGE 4: 旋轉 90° -> 過板子下方 -> 看娃娃 -> 多 Marker 3 選擇降落
+            # STAGE 4: 右轉 90° -> 對齊板前 Marker 3 -> 下降鑽過板子 -> 看娃娃 -> 多 Marker 4 左右降落
             # ==========================================================
             elif ctx.state == S4_ROTATE_90:
                 yaw_err = wrap_deg(ctx.stage4_yaw - curr_yaw)
                 yaw_cmd = turn_yaw_pid.update(yaw_err)
-                if 0 < tof_cm < 300:
-                    up_speed = height_hold_rc(
-                        tof_cm, cfg.S3_LOW_TARGET_TOF_CM, tol_cm=8.0, kp=0.6, min_rc=12, max_rc=14
-                    )
+                # 旋轉期間維持中空高度 (~115cm)，轉完直接面向板子前的 Marker 3
+                up_speed = height_hold_rc(
+                    cur_alt, cfg.S4_CRUISE_HEIGHT_CM, tol_cm=12.0, kp=0.6, min_rc=12, max_rc=14
+                )
 
                 if abs(yaw_err) <= cfg.S4_YAW_TOL_DEG:
                     ctx.confirm_counter += 1
@@ -1386,10 +1369,89 @@ def main():
                 debug_detail = status_text
 
                 if active_auto and (ctx.confirm_counter >= cfg.S4_YAW_CONFIRM_FRAMES or state_elapsed >= 5.5):
+                    reset_all_pids(aruco_pids, follower)
+                    ctx.enter_state(
+                        S4_ALIGN_M3, now,
+                        f"Rotated to {curr_yaw:.1f}° -> Detect & align board Marker {cfg.ARUCO_ID_S4_BOARD}",
+                    )
+
+            elif ctx.state == S4_ALIGN_M3:
+                m3_pose, _ = select_marker_pose(
+                    corners, ids, cfg.ARUCO_ID_S4_BOARD, cfg.MARKER_LENGTH, intrinsic, distortion, pick="closest"
+                )
+                if m3_pose is not None:
+                    draw_aruco_axis(display_frame, intrinsic, distortion, m3_pose["rvec"], m3_pose["tvec"], 10)
+                    z_err = m3_pose["dist"] - cfg.S4_M3_ALIGN_DIST_CM
+                    yaw_diff = wrap_deg(m3_pose["yaw_deg"] - 180.0)
+
+                    lr_speed = x_pid.update(m3_pose["x_err"])
+                    fwd_speed = z_pid.update(z_err)
+                    up_speed = y_pid.update(m3_pose["y_err"])
+                    yaw_cmd = yaw_pid.update(yaw_diff)
+
+                    ok_m3 = (
+                        abs(m3_pose["x_err"]) <= 12.0
+                        and abs(z_err) <= 18.0
+                        and abs(yaw_diff) <= 10.0
+                    )
+                    if ok_m3:
+                        ctx.confirm_counter = min(cfg.S4_M3_CONFIRM_FRAMES, ctx.confirm_counter + 1)
+                    else:
+                        ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
+
+                    status_text = (
+                        f"S4 Align Board M{cfg.ARUCO_ID_S4_BOARD} Z:{m3_pose['dist']:.0f} "
+                        f"X:{m3_pose['x_err']:+.0f} Yaw:{yaw_diff:+.0f} ({ctx.confirm_counter}/{cfg.S4_M3_CONFIRM_FRAMES})"
+                    )
+                    debug_detail = status_text
+
+                    if active_auto and ctx.confirm_counter >= cfg.S4_M3_CONFIRM_FRAMES:
+                        ctx.stage4_yaw = wrap_deg(curr_yaw + yaw_diff)
+                        reset_all_pids(aruco_pids, follower)
+                        ctx.enter_state(
+                            S4_DESCEND_BOARD, now,
+                            f"Board M{cfg.ARUCO_ID_S4_BOARD} aligned (Z={m3_pose['dist']:.0f}cm, s4_yaw={ctx.stage4_yaw:.1f}°) -> Descend under board",
+                        )
+                else:
+                    ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
+                    yaw_err = wrap_deg(ctx.stage4_yaw - curr_yaw)
+                    yaw_cmd = int(max(-20, min(20, round(yaw_err * cfg.YAW_HOLD_KP))))
+                    up_speed = height_hold_rc(
+                        cur_alt, cfg.S4_CRUISE_HEIGHT_CM, tol_cm=12.0, kp=0.6, min_rc=12, max_rc=14
+                    )
+                    fwd_speed = cfg.S4_M3_SEARCH_FWD_RC if state_elapsed < 3.5 else 0
+                    status_text = f"S4 Searching Board M{cfg.ARUCO_ID_S4_BOARD} ({state_elapsed:.1f}s) | IDs:{ids_seen_list}"
+                    debug_detail = status_text
+
+                    if active_auto and state_elapsed >= cfg.S4_M3_TIMEOUT_S:
+                        ctx.enter_state(
+                            S4_DESCEND_BOARD, now,
+                            f"Board M{cfg.ARUCO_ID_S4_BOARD} timeout ({state_elapsed:.1f}s) -> Descend under board",
+                        )
+
+            elif ctx.state == S4_DESCEND_BOARD:
+                yaw_err = wrap_deg(ctx.stage4_yaw - curr_yaw)
+                yaw_cmd = int(max(-20, min(20, round(yaw_err * cfg.YAW_HOLD_KP))))
+                if 0 < tof_cm <= cfg.S3_LOW_TARGET_TOF_CM:
+                    ctx.confirm_counter += 1
+                    up_speed = 0
+                else:
+                    ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
+                    up_speed = -cfg.S3_DESCEND_RC
+
+                status_text = (
+                    f"S4 Descending Under Board: ToF={tof_cm}cm / {cfg.S3_LOW_TARGET_TOF_CM}cm "
+                    f"({ctx.confirm_counter}/{cfg.S3_DESCEND_CONFIRM_FRAMES})"
+                )
+                debug_detail = f"DescendBoard ToF={tof_cm} H={height_cm} t={state_elapsed:.1f}s"
+
+                if active_auto and (
+                    ctx.confirm_counter >= cfg.S3_DESCEND_CONFIRM_FRAMES or state_elapsed >= cfg.S3_DESCEND_MAX_S
+                ):
                     doll_det.reset_votes()
                     ctx.stage4_doll = None
                     ctx.land_side = None
-                    ctx.enter_state(S4_UNDER_BOARD, now, f"Rotated to {curr_yaw:.1f}° -> Flying under board")
+                    ctx.enter_state(S4_UNDER_BOARD, now, f"Low alt ToF={tof_cm}cm -> Flying under board")
 
             elif ctx.state == S4_UNDER_BOARD:
                 yaw_err = wrap_deg(ctx.stage4_yaw - curr_yaw)
@@ -1425,38 +1487,38 @@ def main():
                 if ctx.stage4_doll is None and doll_winner is not None:
                     ctx.stage4_doll = doll_winner
                     ctx.land_side = "left" if doll_winner == "snorlax" else "right"
-                    print(f"\n[YOLO] 第四段鎖定娃娃 = {ctx.stage4_doll} -> 降落側 = {ctx.land_side}\n")
+                    print(f"\n[YOLO] 第四段鎖定娃娃 = {ctx.stage4_doll} -> 降落側 = {ctx.land_side} (Marker {cfg.ARUCO_ID_LAND})\n")
 
-                m3_any, m3_cnt = select_marker_pose(
+                m4_any, m4_cnt = select_marker_pose(
                     corners, ids, cfg.ARUCO_ID_LAND, cfg.MARKER_LENGTH, intrinsic, distortion, pick="closest"
                 )
-                if m3_any is None or m3_any["dist"] > 150.0:
+                if m4_any is None or m4_any["dist"] > 150.0:
                     fwd_speed = cfg.S4_SCAN_CREEP_RC if state_elapsed < 3.0 else 0
 
                 status_text = (
                     f"S4 Detecting Doll ({state_elapsed:.1f}s) | Votes:{doll_votes} | "
-                    f"M{cfg.ARUCO_ID_LAND}x{m3_cnt} | Alt:{cur_alt}cm"
+                    f"M{cfg.ARUCO_ID_LAND}x{m4_cnt} | Alt:{cur_alt}cm"
                 )
                 debug_detail = status_text
 
                 if active_auto and ctx.stage4_doll is not None:
                     reset_all_pids(aruco_pids, follower)
                     ctx.enter_state(
-                        S4_APPROACH_M3, now,
+                        S4_APPROACH_M4, now,
                         f"Doll={ctx.stage4_doll} -> target {ctx.land_side} Marker {cfg.ARUCO_ID_LAND}",
                     )
                 elif active_auto and state_elapsed >= cfg.S4_DOLL_TIMEOUT_S:
                     fwd_speed = 0
                     status_text = "S4 Doll Timeout -> Hovering (press [o]=Snorlax/Left or [p]=Ginger/Right)"
 
-            elif ctx.state == S4_APPROACH_M3:
+            elif ctx.state == S4_APPROACH_M4:
                 side = ctx.land_side or "left"
-                m3_pose, m3_cnt = select_marker_pose(
+                m4_pose, m4_cnt = select_marker_pose(
                     corners, ids, cfg.ARUCO_ID_LAND, cfg.MARKER_LENGTH, intrinsic, distortion, pick=side
                 )
-                if m3_cnt >= 2 and not ctx.s4_lane_locked:
+                if m4_cnt >= 2 and not ctx.s4_lane_locked:
                     ctx.s4_lane_locked = True
-                    print(f"[S4] 同時偵測到 {m3_cnt} 個 Marker {cfg.ARUCO_ID_LAND}，依 {ctx.stage4_doll} 鎖定 {side} 側 Marker！")
+                    print(f"[S4] 同時偵測到 {m4_cnt} 個 Marker {cfg.ARUCO_ID_LAND}，依 {ctx.stage4_doll} 鎖定 {side} 側 Marker！")
 
                 if not ctx.s4_lane_locked:
                     if ctx.s4_shift_start is None:
@@ -1470,33 +1532,33 @@ def main():
                     lr_speed = -cfg.S4_SIDE_SHIFT_RC if side == "left" else cfg.S4_SIDE_SHIFT_RC
                     status_text = (
                         f"S4 Shifting to {side.upper()} Lane ({shift_elapsed:.1f}s/{cfg.S4_SIDE_SHIFT_TIME_S:.1f}s) "
-                        f"| M{cfg.ARUCO_ID_LAND}x{m3_cnt}"
+                        f"| M{cfg.ARUCO_ID_LAND}x{m4_cnt}"
                     )
                     debug_detail = status_text
                     if shift_elapsed >= cfg.S4_SIDE_SHIFT_TIME_S:
                         ctx.s4_lane_locked = True
                         reset_all_pids(aruco_pids, follower)
                 else:
-                    if m3_pose is not None:
+                    if m4_pose is not None:
                         ctx.lost_marker_frames = 0
-                        ctx.last_lost_x_err = m3_pose["x_err"]
-                        ctx.last_lost_y_err = m3_pose["y_err"]
-                        draw_aruco_axis(display_frame, intrinsic, distortion, m3_pose["rvec"], m3_pose["tvec"], 10)
-                        cv2.circle(display_frame, (int(m3_pose["cx"]), int(m3_pose["cy"])), 24, (0, 255, 255), 3)
+                        ctx.last_lost_x_err = m4_pose["x_err"]
+                        ctx.last_lost_y_err = m4_pose["y_err"]
+                        draw_aruco_axis(display_frame, intrinsic, distortion, m4_pose["rvec"], m4_pose["tvec"], 10)
+                        cv2.circle(display_frame, (int(m4_pose["cx"]), int(m4_pose["cy"])), 24, (0, 255, 255), 3)
 
-                        z_err = m3_pose["dist"] - cfg.S4_LAND_TARGET_DIST
-                        yaw_diff = wrap_deg(m3_pose["yaw_deg"] - 180.0)
+                        z_err = m4_pose["dist"] - cfg.S4_LAND_TARGET_DIST
+                        yaw_diff = wrap_deg(m4_pose["yaw_deg"] - 180.0)
 
-                        lr_speed = x_pid.update(m3_pose["x_err"])
-                        up_speed = y_pid.update(m3_pose["y_err"])
+                        lr_speed = x_pid.update(m4_pose["x_err"])
+                        up_speed = y_pid.update(m4_pose["y_err"])
                         fwd_speed = z_pid.update(z_err)
                         yaw_cmd = yaw_pid.update(yaw_diff)
 
                         is_centered = (
-                            abs(m3_pose["x_err"]) <= 10.0
-                            and abs(m3_pose["y_err"]) <= 12.0
+                            abs(m4_pose["x_err"]) <= 10.0
+                            and abs(m4_pose["y_err"]) <= 12.0
                             and abs(z_err) <= 15.0
-                            and m3_pose["dist"] >= cfg.MIN_LAND_DIST
+                            and m4_pose["dist"] >= cfg.MIN_LAND_DIST
                             and abs(yaw_diff) <= 10.0
                         )
                         if is_centered:
@@ -1505,8 +1567,8 @@ def main():
                             ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
 
                         status_text = (
-                            f"S4 Align {side.upper()} M{cfg.ARUCO_ID_LAND}(x{m3_cnt}) Z:{m3_pose['dist']:.0f} "
-                            f"X:{m3_pose['x_err']:+.0f} Y:{m3_pose['y_err']:+.0f} ({ctx.confirm_counter}/{cfg.LAND_CONFIRM_FRAMES})"
+                            f"S4 Align {side.upper()} M{cfg.ARUCO_ID_LAND}(x{m4_cnt}) Z:{m4_pose['dist']:.0f} "
+                            f"X:{m4_pose['x_err']:+.0f} Y:{m4_pose['y_err']:+.0f} ({ctx.confirm_counter}/{cfg.LAND_CONFIRM_FRAMES})"
                         )
                         debug_detail = status_text
 

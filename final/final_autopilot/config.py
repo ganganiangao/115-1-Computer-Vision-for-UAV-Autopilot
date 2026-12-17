@@ -29,15 +29,17 @@ YOLO_WEIGHTS = os.path.join(
 RESULTS_ROOT = os.path.join(FINAL_ROOT, "results")
 
 # ==========================================
-# ArUco Marker 設定（期末賽道 EAB06）
+# ArUco Marker 設定（期末賽道 EAB06 — 依最新 Final Lab11 (1).pdf）
 # ==========================================
 ARUCO_ID_WALL_START = 1       # 第二段起點（牆面右側，下方擺放娃娃）
 ARUCO_ID_WALL_END = 2         # 第二段終點 / 第三段後退起點（牆面左側）
-ARUCO_ID_LAND = 3             # 第四段降落區（桌子後方左右各有一個 ID 3）
+ARUCO_ID_S4_BOARD = 3         # 第四段板子前方 Marker 3（對齊後再下降鑽過板子下方）
+ARUCO_ID_LAND = 4             # 第四段降落區（桌子後方左右各有一個 Marker 4）
 MARKER_LENGTH = 15.0          # ArUco 實際邊長 (cm)
 
 WALL_TARGET_DIST = 95.0       # 牆面起點/終點 ArUco 3D 對齊目標距離 (cm)
-S4_LAND_TARGET_DIST = 65.0    # 第四段對準 Marker 3 降落距離 (cm，桌子與板子距 50cm)
+S4_M3_ALIGN_DIST_CM = 105.0   # 第四段對齊板子前 Marker 3 的目標距離 (cm)
+S4_LAND_TARGET_DIST = 65.0    # 第四段對準 Marker 4 降落距離 (cm，桌子與板子距 50cm)
 MIN_LAND_DIST = 45.0          # 降落時離板子最小安全距離 (cm)
 
 # 飛行高度與邊界安全保護
@@ -187,42 +189,46 @@ END_CONFIRM_FRAMES = 3
 LOST_LINE_RECOVER_FRAMES = 50
 
 # ==========================================
-# 第三段 (10%)：自 Marker 2 後退飛越桌子 -> 看到人臉後下降
+# 第三段 (10%)：自 Marker 2 後退 300cm 飛越桌子 -> 看到桌後人臉（再交由第四段右轉找 Marker 3）
 # ==========================================
 S3_BACKUP_MIN_HEIGHT_CM = 125   # 後退飛越桌子時的最低安全高度 (cm)
-S3_BACKUP_RC = 22               # 後退速度 (實際送出 FB = -S3_BACKUP_RC)
-S3_MIN_BACKUP_S = 1.5           # 離開牆面至少此秒數後才受理人臉觸發
-S3_FACE_CLEAR_DIST_CM = 85.0    # 看到桌子前的人臉後，至少退到此距離確保已越過桌子
+S3_BACKUP_RC = 24               # 後退速度 (距離加長至 300cm，FB = -24)
+S3_MIN_BACKUP_S = 2.5           # 離開牆面至少此秒數後才受理人臉觸發
+S3_FACE_CLEAR_DIST_CM = 85.0    # 看到桌後人臉並確認已越過桌子（約在桌後 100cm 走廊）
 S3_POST_FACE_EXTRA_S = 0.8      # 看到人臉後若距離仍偏近，補退秒數上限
-S3_MAX_BACKUP_S = 9.0           # 後退最大超時保護 (s)
-
-S3_DESCEND_RC = 24              # 下降速度 (實際送出 UD = -S3_DESCEND_RC)
-S3_LOW_TARGET_TOF_CM = 55       # 目標低空高度 (cm，鑽過第四段板子下方)
-S3_DESCEND_CONFIRM_FRAMES = 5
-S3_DESCEND_MAX_S = 4.5
+S3_MAX_BACKUP_S = 13.0          # 300cm 後退最大超時保護 (s)
 
 # ==========================================
-# 第四段 (15%)：右轉 90° -> 過板子下方 -> 看娃娃 -> 飛往桌子左/右 Marker 3 降落
+# 第四段 (15%)：右轉 90° -> 對齊 Marker 3 -> 下降鑽過板子下方 -> 看娃娃 -> 多 Marker 4 左右降落
 # ==========================================
-S4_TURN_DEG = 90.0              # 順時針右轉 90° (面對第四段板子與桌子)
+S4_TURN_DEG = 90.0              # 順時針右轉 90° (面對第四段 Marker 3 與板子)
 S4_YAW_TOL_DEG = 5.0
 S4_YAW_CONFIRM_FRAMES = 6
 S4_YAW_MAX_RC = 45
 S4_YAW_MIN_RC = 12
+
+S4_M3_CONFIRM_FRAMES = 4        # 對齊板子前 Marker 3 確認幀數
+S4_M3_SEARCH_FWD_RC = 12        # 右轉後尚未看到 Marker 3 時緩慢前進尋找
+S4_M3_TIMEOUT_S = 6.5           # Marker 3 搜尋/對齊超時保護 (s)
+
+S3_DESCEND_RC = 24              # 下降速度 (實際送出 UD = -S3_DESCEND_RC)
+S3_LOW_TARGET_TOF_CM = 55       # 鑽過第四段板子下方的低空目標高度 (cm)
+S3_DESCEND_CONFIRM_FRAMES = 5
+S3_DESCEND_MAX_S = 4.5
 
 S4_UNDER_BOARD_RC = 24          # 鑽過板子下方的前進速度
 S4_UNDER_BOARD_TIME_S = 2.4     # 鑽過板子下方的前進時間 (s)
 S4_LOW_HOLD_MIN_TOF = 42        # 鑽板子時高度容許下限 (cm)
 S4_LOW_HOLD_MAX_TOF = 66        # 鑽板子時高度容許上限 (cm)
 
-S4_SCAN_HEIGHT_CM = 100         # 通過板子後略微爬升至此高度辨識娃娃與 Marker 3
-S4_SCAN_CREEP_RC = 10           # 尚未看到娃娃且距離 Marker 3 尚遠時緩慢推進
+S4_SCAN_HEIGHT_CM = 100         # 通過板子後略微爬升至此高度辨識娃娃與 Marker 4
+S4_SCAN_CREEP_RC = 10           # 尚未看到娃娃且距離 Marker 4 尚遠時緩慢推進
 S4_DOLL_TIMEOUT_S = 7.0         # 辨識第四段娃娃超時保護 (s)
 
-S4_CRUISE_HEIGHT_CM = 115       # 飛向桌子左/右 Marker 3 時的安全高度 (cm)
-S4_SIDE_SHIFT_RC = 22           # 若畫面未同時看到兩個 Marker 3，先往目標側橫移切道
+S4_CRUISE_HEIGHT_CM = 115       # 飛向桌子左/右 Marker 4 時的安全高度 (cm)
+S4_SIDE_SHIFT_RC = 22           # 若畫面未同時看到兩個 Marker 4，先往目標側橫移切道
 S4_SIDE_SHIFT_TIME_S = 1.1      # 切道時間 (s)
-S4_APPROACH_FWD_RC = 18         # 尚未鎖定 Marker 3 時前進尋找速度
+S4_APPROACH_FWD_RC = 18         # 尚未鎖定 Marker 4 時前進尋找速度
 
 # ==========================================
 # 迴圈與介面常數
