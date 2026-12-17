@@ -1,7 +1,14 @@
-"""Lab8 Haar-cascade 人臉偵測 + solvePnP 距離估計模組（固定使用 Tello 相機內參）。"""
+"""Lab8 Haar-cascade 人臉偵測 + solvePnP 距離估計模組（固定使用 Tello 相機內參）。
+
+效能最佳化：
+- 支援跳幀節流（FACE_EVERY_N_FRAMES + FACE_MIN_INTERVAL_S），絕不每幀重跑 Haar
+- 支援縮圖偵測（FACE_PROC_SCALE=0.5）再將框還原至原解析度執行 solvePnP，速度提升 3~4x 且距離精度不減
+- 跳過幀回傳快取偵測框且不破壞連續幀確認 (MIN_HITS) 計數
+"""
 
 from dataclasses import dataclass
 import os
+import time
 from typing import List, Optional, Tuple
 
 import cv2
@@ -15,7 +22,7 @@ except ImportError:
 
 @dataclass
 class FaceDetection:
-    box: Tuple[int, int, int, int]   # (x, y, w, h)
+    box: Tuple[int, int, int, int]   # (x, y, w, h) in full-res image coordinates
     dist_cm: float
     cx: float
     cy: float
@@ -70,7 +77,7 @@ def estimate_face_distance_cm(
 
 
 class FaceDetector:
-    """整合 Lab8 Haar 人臉偵測與 IoU + EMA 連續幀確認，降低單幀誤報。"""
+    """整合 Lab8 Haar 人臉偵測、跳幀節流與 IoU + EMA 連續確認。"""
 
     def __init__(
         self,
@@ -79,6 +86,9 @@ class FaceDetector:
         cascade_path: str = cfg.HAAR_CASCADE_XML,
         min_hits: int = cfg.FACE_MIN_HITS,
         ema_alpha: float = cfg.FACE_EMA_ALPHA,
+        every_n_frames: int = cfg.FACE_EVERY_N_FRAMES,
+        min_interval_s: float = cfg.FACE_MIN_INTERVAL_S,
+        proc_scale: float = cfg.FACE_PROC_SCALE,
     ):
         if not os.path.exists(cascade_path):
             raise FileNotFoundError(f"找不到 Haar cascade 檔案: {cascade_path}")
@@ -89,21 +99,64 @@ class FaceDetector:
         self.D = D.astype(np.float64)
         self.min_hits = min_hits
         self.ema_alpha = ema_alpha
+        self.every_n_frames = max(1, int(every_n_frames))
+        self.min_interval_s = max(0.0, float(min_interval_s))
+        self.proc_scale = float(np.clip(proc_scale, 0.25, 1.0))
         self.face_scale_k = 1.0
+
         self._prev: List[Tuple[Tuple[int, int, int, int], float, int]] = []
+        self._cached: List[FaceDetection] = []
+        self._frame_count: int = 0
+        self._last_run_ts: float = 0.0
+        self.last_infer_ms: float = 0.0
 
-    def reset(self):
+    def reset(self) -> None:
         self._prev = []
+        self._cached = []
+        self._frame_count = 0
+        self._last_run_ts = 0.0
 
-    def detect(self, gray_frame: np.ndarray) -> List[FaceDetection]:
-        eq = cv2.equalizeHist(gray_frame)
+    def detect(self, gray_frame: np.ndarray, force: bool = False) -> List[FaceDetection]:
+        """節流執行人臉偵測：未達跳幀數或時間間隔時直接回傳快取結果（0ms）。"""
+        now = time.time()
+        self._frame_count += 1
+        if not force:
+            due_frame = (self._frame_count == 1) or (self._frame_count % self.every_n_frames == 0)
+            due_time = (now - self._last_run_ts) >= self.min_interval_s
+            if not (due_frame and due_time):
+                return list(self._cached)
+
+        t0 = time.time()
+        self._last_run_ts = now
+
+        s = self.proc_scale
+        if s < 0.99:
+            small = cv2.resize(gray_frame, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+            min_sz = (
+                max(20, int(round(cfg.FACE_MIN_SIZE[0] * s))),
+                max(20, int(round(cfg.FACE_MIN_SIZE[1] * s))),
+            )
+        else:
+            small = gray_frame
+            min_sz = cfg.FACE_MIN_SIZE
+
+        eq = cv2.equalizeHist(small)
         rects = self.cascade.detectMultiScale(
             eq,
             scaleFactor=cfg.FACE_SCALE_FACTOR,
             minNeighbors=cfg.FACE_MIN_NEIGHBORS,
-            minSize=cfg.FACE_MIN_SIZE,
+            minSize=min_sz,
         )
-        raw_boxes = [tuple(int(v) for v in r) for r in rects]
+        inv_s = 1.0 / s
+        raw_boxes = [
+            (
+                int(round(r[0] * inv_s)),
+                int(round(r[1] * inv_s)),
+                int(round(r[2] * inv_s)),
+                int(round(r[3] * inv_s)),
+            )
+            for r in rects
+        ]
         # 由大到小，濾除中心落在已保留大框內的重疊小框（沿用 lab8.py）
         raw_boxes.sort(key=lambda r: r[2] * r[3], reverse=True)
         keep: List[Tuple[int, int, int, int]] = []
@@ -142,7 +195,9 @@ class FaceDetector:
                     )
                 )
         confirmed.sort(key=lambda det: det.dist_cm)
-        return confirmed
+        self._cached = confirmed
+        self.last_infer_ms = (time.time() - t0) * 1000.0
+        return list(confirmed)
 
     @staticmethod
     def draw(frame: np.ndarray, detections: List[FaceDetection]) -> None:

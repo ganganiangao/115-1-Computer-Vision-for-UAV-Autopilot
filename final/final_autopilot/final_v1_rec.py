@@ -110,6 +110,17 @@ STATE_NAMES = {
 }
 
 
+# 需要執行 ArUco 偵測的狀態集合（其餘階段跳過 ArUco，節省 CPU 維持主迴圈高速）
+ARUCO_ACTIVE_STATES = {
+    S1_CROSS_BOARD,
+    S1_ALIGN_M1_DOLL,
+    S2_WALL_TRACK,
+    S2_ALIGN_M2,
+    S4_DETECT_DOLL,
+    S4_APPROACH_M3,
+}
+
+
 def state_to_stage(state: int) -> int:
     if state <= S1_ALIGN_M1_DOLL:
         return 1
@@ -629,45 +640,52 @@ def build_dashboard_panel(
     height_cm: int,
     tof_cm: int,
     curr_yaw: float,
+    loop_fps: float = 0.0,
+    yolo_every: int = cfg.YOLO_EVERY_N_FRAMES,
+    face_every: int = cfg.FACE_EVERY_N_FRAMES,
     panel_w: int = 640,
     panel_h: int = 480,
 ) -> np.ndarray:
     """在非追線階段（Stage 1/3/4）於右側錄影面板顯示完整感測與決策儀表板。"""
     panel = np.full((panel_h, panel_w, 3), 18, dtype=np.uint8)
-    y = 58
+    y = 56
 
-    def put(txt, color=(230, 230, 230), scale=0.56, step=28):
+    def put(txt, color=(230, 230, 230), scale=0.56, step=27):
         nonlocal y
         cv2.putText(panel, txt, (18, y), cv2.FONT_HERSHEY_SIMPLEX, scale, color, 1, cv2.LINE_AA)
         y += step
 
     st_name = STATE_NAMES.get(ctx.state, str(ctx.state))
-    put(f"MODE: {mode_tag}  |  STAGE {state_to_stage(ctx.state)} : {st_name}", (0, 255, 255), 0.60, 32)
-    put(f"STATUS: {status_text[:58]}", (120, 255, 120), 0.50, 30)
+    put(f"MODE: {mode_tag} | STG{state_to_stage(ctx.state)}:{st_name} | {loop_fps:.1f}FPS", (0, 255, 255), 0.56, 30)
+    put(f"STATUS: {status_text[:58]}", (120, 255, 120), 0.50, 28)
     cv2.line(panel, (15, y - 10), (panel_w - 15, y - 10), (60, 60, 60), 1)
 
-    put(f"WALL ROUTE (S2): {ctx.wall_route or 'PENDING'}", (255, 200, 80), 0.58, 28)
+    put(f"WALL ROUTE (S2): {ctx.wall_route or 'PENDING'}", (255, 200, 80), 0.56, 26)
     put(
         f"STAGE4 DOLL    : {ctx.stage4_doll or 'PENDING'} -> LAND SIDE: {ctx.land_side or 'PENDING'}",
-        (255, 180, 120), 0.55, 30,
+        (255, 180, 120), 0.54, 28,
     )
+    yolo_fps_str = f"{1000.0 / infer_ms:.1f}FPS" if infer_ms > 0.1 else "--"
     put(
-        f"YOLO VOTES     : Snorlax={doll_votes.get('snorlax', 0)}/{cfg.DOLL_CONFIRM_HITS}  "
-        f"Ginger={doll_votes.get('gingerbread', 0)}/{cfg.DOLL_CONFIRM_HITS}  ({infer_ms:.0f}ms)",
-        (200, 220, 255), 0.52, 28,
+        f"YOLO (1/{yolo_every}f)   : Snorlax={doll_votes.get('snorlax', 0)}/{cfg.DOLL_CONFIRM_HITS}  "
+        f"Ginger={doll_votes.get('gingerbread', 0)}/{cfg.DOLL_CONFIRM_HITS}  ({infer_ms:.0f}ms/{yolo_fps_str})",
+        (200, 220, 255), 0.49, 26,
     )
     if doll_dets:
         top = doll_dets[0]
-        put(f"YOLO TOP BOX   : {top.raw_name} conf={top.conf:.2f} {top.xyxy}", (120, 230, 255), 0.50, 26)
+        put(f"YOLO TOP BOX   : {top.raw_name} conf={top.conf:.2f} {top.xyxy}", (120, 230, 255), 0.49, 25)
     else:
-        put("YOLO TOP BOX   : (none)", (130, 130, 130), 0.50, 26)
+        put("YOLO TOP BOX   : (none)", (130, 130, 130), 0.49, 25)
 
     cv2.line(panel, (15, y - 8), (panel_w - 15, y - 8), (60, 60, 60), 1)
     if faces:
         f0 = faces[0]
-        put(f"FACE DETECTED  : dist={f0.dist_cm:.1f}cm  cx={f0.cx:.0f}  hits={f0.hits}", (80, 255, 80), 0.55, 28)
+        put(
+            f"FACE (1/{face_every}f)   : dist={f0.dist_cm:.1f}cm  cx={f0.cx:.0f}  hits={f0.hits}",
+            (80, 255, 80), 0.53, 26,
+        )
     else:
-        put("FACE DETECTED  : (none)", (130, 130, 130), 0.52, 28)
+        put(f"FACE (1/{face_every}f)   : (none)", (130, 130, 130), 0.50, 26)
 
     put(f"ARUCO IDs SEEN : {ids_seen}", (255, 230, 100), 0.54, 28)
     put(
@@ -704,7 +722,13 @@ def parse_args():
         choices=["snorlax", "gingerbread"],
         help="選用：預先指定第二段牆面路線（方便單獨測試 Stage 2）",
     )
-    ap.add_argument("--yolo-size", type=int, default=cfg.YOLO_IMG_SIZE, help="YOLOv7 CPU 推論輸入尺寸 (預設 448)")
+    ap.add_argument("--yolo-size", type=int, default=cfg.YOLO_IMG_SIZE, help="YOLOv7 推論輸入尺寸 (預設 640；訓練為 1280)")
+    ap.add_argument("--conf", type=float, default=cfg.YOLO_CONF_THRES, help="YOLOv7 共通預設信心門檻")
+    ap.add_argument("--conf-snorlax", type=float, default=cfg.YOLO_CONF_SNORLAX, help="Snorlax (class 0) 專用門檻")
+    ap.add_argument("--conf-ginger", type=float, default=cfg.YOLO_CONF_GINGER, help="gingerbread man (class 1) 專用門檻")
+    ap.add_argument("--iou", type=float, default=cfg.YOLO_IOU_THRES, help="YOLOv7 NMS IoU 門檻 (預設 0.65)")
+    ap.add_argument("--yolo-every", type=int, default=cfg.YOLO_EVERY_N_FRAMES, help="每幾幀才做一次 YOLOv7 娃娃推論 (預設 6)")
+    ap.add_argument("--face-every", type=int, default=cfg.FACE_EVERY_N_FRAMES, help="每幾幀才做一次 Lab8 人臉辨識 (預設 4)")
     ap.add_argument("--no-yolo", action="store_true", help="停用 YOLOv7（僅在尚未裝 torch 時單測 Stage 1/2/3 用）")
     return ap.parse_args()
 
@@ -719,11 +743,21 @@ def main():
         recorder.close()
         return
 
-    face_det = FaceDetector(intrinsic, distortion, cascade_path=cfg.HAAR_CASCADE_XML)
+    face_det = FaceDetector(
+        intrinsic,
+        distortion,
+        cascade_path=cfg.HAAR_CASCADE_XML,
+        every_n_frames=args.face_every,
+    )
     doll_det = AsyncDollDetector(
         weights_path=cfg.YOLO_WEIGHTS,
         yolo_repo_dir=cfg.YOLO_REPO_DIR,
         img_size=args.yolo_size,
+        conf_thres=args.conf,
+        conf_snorlax=args.conf_snorlax,
+        conf_ginger=args.conf_ginger,
+        iou_thres=args.iou,
+        every_n_frames=args.yolo_every,
         enabled=not args.no_yolo,
     )
 
@@ -762,7 +796,8 @@ def main():
     print(f"[SYSTEM] Tello Connected | Battery: {safe_get(drone.get_battery)}% | Temp: {safe_get(drone.get_temperature)}°C")
     print(
         f"[FINAL v1] StartState={STATE_NAMES[ctx.state]} | Markers: Wall({cfg.ARUCO_ID_WALL_START}->{cfg.ARUCO_ID_WALL_END}) "
-        f"Land({cfg.ARUCO_ID_LAND} L/R) | YOLO={'OK(CPU)' if doll_det.available else 'DISABLED'}"
+        f"Land({cfg.ARUCO_ID_LAND} L/R) | YOLO={'OK(' + doll_det.device.upper() + f' 1/{args.yolo_every}f)' if doll_det.available else 'DISABLED'} "
+        f"| FACE(1/{args.face_every}f)"
     )
     print("快捷鍵: [1]起飛 [2]降落 [3]急停 [g]恢復 [t]模擬 [7/8/9/0]切階段 [o]卡比獸 [p]薑餅人 [n/b]切狀態 [ESC]急降")
     print("=" * 78)
@@ -774,6 +809,7 @@ def main():
     last_process_time = 0.0
     last_rc_time = 0.0
     last_debug_print = 0.0
+    loop_fps = 0.0
     min_frame_dt = 1.0 / cfg.MAX_PROCESS_HZ
 
     try:
@@ -796,18 +832,32 @@ def main():
                     last_rc_time = now
                 continue
 
+            if last_process_time > 0.0:
+                inst_fps = 1.0 / max(1e-3, now - last_process_time)
+                loop_fps = inst_fps if loop_fps <= 0.0 else (0.85 * loop_fps + 0.15 * inst_fps)
             prev_frame = frame
             last_process_time = now
 
             display_frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
-            raw_bgr = display_frame.copy()
             gray = cv2.cvtColor(display_frame, cv2.COLOR_BGR2GRAY)
             h_img, w_img = display_frame.shape[:2]
 
-            # 所有階段都做 ArUco 偵測（支援多 Marker 共現）
-            corners, ids, _ = aruco.detectMarkers(gray, aruco_dict, parameters=aruco_params)
-            if ids is not None:
-                aruco.drawDetectedMarkers(display_frame, corners, ids)
+            # 先在乾淨原圖（未畫任何 HUD/ArUco 標記）節流提交給背景 YOLOv7；跳過幀 0 拷貝
+            need_yolo = (
+                (ctx.state in (S1_CROSS_BOARD, S1_ALIGN_M1_DOLL) and ctx.wall_route is None)
+                or (ctx.state in (S4_UNDER_BOARD, S4_DETECT_DOLL) and ctx.stage4_doll is None)
+            )
+            if need_yolo:
+                doll_det.submit(display_frame)
+            doll_dets, doll_votes, doll_winner, infer_ms = doll_det.get_state()
+
+            # 僅在需要 ArUco 的狀態才執行 detectMarkers（節省 Stage 1 找臉 / Stage 3 後退 CPU）
+            if ctx.state in ARUCO_ACTIVE_STATES:
+                corners, ids, _ = aruco.detectMarkers(gray, aruco_dict, parameters=aruco_params)
+                if ids is not None:
+                    aruco.drawDetectedMarkers(display_frame, corners, ids)
+            else:
+                corners, ids = [], None
             ids_seen_list = [int(x) for x in ids.flatten()] if ids is not None else []
 
             # 讀取 Tuning 參數
@@ -841,18 +891,8 @@ def main():
             work_mask = None
             work_scale = 1.0
             faces = []
-            doll_dets, doll_votes, doll_winner, infer_ms = doll_det.get_state()
-
-            # 僅在需要辨識娃娃的狀態提交畫面給背景 YOLOv7 執行緒，避免浪費筆電 CPU
-            need_yolo = (
-                (ctx.state in (S1_CROSS_BOARD, S1_ALIGN_M1_DOLL) and ctx.wall_route is None)
-                or (ctx.state in (S4_UNDER_BOARD, S4_DETECT_DOLL) and ctx.stage4_doll is None)
-            )
-            if need_yolo:
-                doll_det.submit(raw_bgr)
-                doll_dets, doll_votes, doll_winner, infer_ms = doll_det.get_state()
-                DollDraw = AsyncDollDetector.draw
-                DollDraw(display_frame, doll_dets)
+            if need_yolo and doll_dets:
+                AsyncDollDetector.draw(display_frame, doll_dets)
 
             # ==========================================================
             # STAGE 1: 看到人臉 -> 向上飛越板子 -> 看娃娃並對齊 Marker 1
@@ -1456,8 +1496,8 @@ def main():
             st_name = STATE_NAMES.get(ctx.state, str(ctx.state))
             cv2.putText(
                 display_frame,
-                f"[{mode_tag}] STG{state_to_stage(ctx.state)}:{st_name} | Wall:{ctx.wall_route or '?'} | S4:{ctx.land_side or '?'}",
-                (15, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.56, (255, 200, 0), 2,
+                f"[{mode_tag}] STG{state_to_stage(ctx.state)}:{st_name} | Wall:{ctx.wall_route or '?'} | S4:{ctx.land_side or '?'} | {loop_fps:.0f}FPS",
+                (15, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.54, (255, 200, 0), 2,
             )
             cv2.putText(
                 display_frame, status_text,
@@ -1485,6 +1525,9 @@ def main():
                 right_panel = build_dashboard_panel(
                     ctx, mode_tag, status_text, faces, doll_dets, doll_votes, infer_ms,
                     ids_seen_list, rc_out, height_cm, tof_cm, curr_yaw,
+                    loop_fps=loop_fps,
+                    yolo_every=args.yolo_every,
+                    face_every=args.face_every,
                 )
                 right_title = f"DASHBOARD STG{state_to_stage(ctx.state)}"
 

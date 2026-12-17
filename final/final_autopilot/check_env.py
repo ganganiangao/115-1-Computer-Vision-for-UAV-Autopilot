@@ -87,17 +87,37 @@ def main():
         if not exists:
             warnings.append(f"找不到必要檔案: {path}")
 
-    # 若套件齊全，實測載入 best.pt 並計算 CPU 單張推論耗時
+    # 若套件齊全，實測載入 best.pt 並用 lab9 測試圖實測推論速度與分類
     if not missing and os.path.exists(cfg.YOLO_WEIGHTS):
         print("-" * 72)
-        print("[TEST] 實測在 CPU 上載入 best.pt 並暖機推論...")
+        print("[TEST] 實測載入新版 lab9 best.pt 並測試推論...")
         try:
             from .doll_detector import AsyncDollDetector
         except ImportError:
             from doll_detector import AsyncDollDetector
         det = AsyncDollDetector(enabled=True)
         if det.available:
-            print(f"[OK]   YOLOv7 CPU 載入成功！類別: {det.names}")
+            print(f"[OK]   YOLOv7 載入成功 ({det.device.upper()})！類別: {det.names} | cls_conf={det.cls_conf}")
+            sample_img = os.path.join(cfg.YOLO_REPO_DIR, "runs", "train", "yolov7-lab09", "test_batch0_labels.jpg")
+            if os.path.exists(sample_img):
+                import cv2
+                mosaic = cv2.imread(sample_img)
+                if mosaic is not None:
+                    mh, mw = mosaic.shape[:2]
+                    th, tw = mh // 4, mw // 4
+                    sn_tile = mosaic[0:th, tw : 2 * tw]
+                    gb_tile = mosaic[th : 2 * th, 0:tw]
+                    p1, ms1 = det.infer_sync(sn_tile)
+                    p2, ms2 = det.infer_sync(gb_tile)
+                    avg_ms = 0.5 * (ms1 + ms2)
+                    eff_fps = 1000.0 / max(1e-3, avg_ms)
+                    s1 = [(x.raw_name, round(x.conf, 2)) for x in p1]
+                    s2 = [(x.raw_name, round(x.conf, 2)) for x in p2]
+                    print(
+                        f"[OK]   實測單格推論: avg={avg_ms:.1f}ms ({eff_fps:.1f} FPS) | "
+                        f"Snorlax格={s1} | Ginger格={s2} "
+                        f"(跳幀 1/{cfg.YOLO_EVERY_N_FRAMES}f / >={cfg.YOLO_MIN_INTERVAL_S:.2f}s)"
+                    )
             det.close()
         else:
             warnings.append(f"YOLOv7 載入失敗: {det.load_error}")

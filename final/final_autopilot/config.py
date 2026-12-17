@@ -45,23 +45,30 @@ MIN_SAFE_TOF_CM = 35          # 防撞地板 ToF 最低高度 (cm)
 MAX_SAFE_HEIGHT_CM = 260      # 防撞天花板高度上限 (cm)
 
 # ==========================================
-# Lab8 人臉辨識參數（使用 Tello 相機內參 + solvePnP）
+# Lab8 人臉辨識參數（使用 Tello 相機內參 + solvePnP，跳幀節流避免拖慢主迴圈）
 # ==========================================
 FACE_W_CM = 15.0
 FACE_H_CM = 26.5
 FACE_SCALE_FACTOR = 1.1
 FACE_MIN_NEIGHBORS = 6        # 兼顧 130~180cm 偵測靈敏度與抗誤判（搭配 MIN_HITS=3）
 FACE_MIN_SIZE = (45, 45)
+FACE_PROC_SCALE = 0.5         # 0.5x 縮圖跑 Haar 加速 3~4 倍，再還原原圖座標算 solvePnP
+FACE_EVERY_N_FRAMES = 4       # 每 4 幀做一次人臉辨識（跳過幀沿用快取，維持主迴圈 30Hz）
+FACE_MIN_INTERVAL_S = 0.12    # 人臉辨識最小時間間隔 (s)
 FACE_EMA_ALPHA = 0.3
 FACE_MIN_HITS = 3
 FACE_RANGE_CM = (25.0, 240.0)
 
 # ==========================================
-# Lab9 YOLOv7 娃娃偵測參數（CPU 非同步推論）
+# Lab9 YOLOv7 娃娃偵測參數（整合新版 lab9_video.py 分類門檻 + 跳幀非同步推論）
 # ==========================================
-YOLO_IMG_SIZE = 448           # 64 的倍數；筆電 CPU 推論速度比 640 快 >2x 且辨識率高
-YOLO_CONF_THRES = 0.45
-YOLO_IOU_THRES = 0.45
+YOLO_IMG_SIZE = 640           # 預設 640 (~10-11 FPS CPU)；也可用 --yolo-size 448 (~15 FPS) 或 1280
+YOLO_CONF_THRES = 0.30        # 共通預設信心門檻
+YOLO_CONF_SNORLAX = 0.45      # Snorlax (class 0) 專用門檻（實測分數 0.89~0.96，略高可防誤報）
+YOLO_CONF_GINGER = 0.30       # gingerbread man (class 1) 專用門檻（實測遠距約 0.44~0.62）
+YOLO_IOU_THRES = 0.65         # 對齊新版 lab9_video.py (--iou 0.65)
+YOLO_EVERY_N_FRAMES = 6       # 每 6 幀才送 1 幀推論（11 FPS 推論下不吃滿 CPU）
+YOLO_MIN_INTERVAL_S = 0.22    # 兩次 YOLOv7 推論最小間隔 (s，最高 ~4.5 Hz)
 YOLO_CPU_THREADS = 4          # 保留 CPU 執行緒給 OpenCV 主迴圈與錄影執行緒
 DOLL_CONFIRM_HITS = 3         # 連續/累計同類偵測 3 次即鎖定娃娃類型
 DOLL_STALE_SEC = 1.2          # 超過此秒數的推論結果不再顯示為即時框
