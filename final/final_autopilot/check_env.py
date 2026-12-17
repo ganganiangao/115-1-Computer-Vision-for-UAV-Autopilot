@@ -105,8 +105,9 @@ def main():
                 if mosaic is not None:
                     mh, mw = mosaic.shape[:2]
                     th, tw = mh // 4, mw // 4
-                    sn_tile = mosaic[0:th, tw : 2 * tw]
-                    gb_tile = mosaic[th : 2 * th, 0:tw]
+                    # 使用實景比例圖格（卡比獸正面坐椅、薑餅人坐椅），模擬實飛遠近大小
+                    sn_tile = mosaic[2 * th : 3 * th, 0:tw]
+                    gb_tile = mosaic[0:th, 0:tw]
                     p1, ms1 = det.infer_sync(sn_tile)
                     p2, ms2 = det.infer_sync(gb_tile)
                     avg_ms = 0.5 * (ms1 + ms2)

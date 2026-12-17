@@ -286,6 +286,8 @@ class AsyncDollDetector:
             det = det[det[:, 4] >= thr_vec[cls_indices]]
 
         results: List[DollDetection] = []
+        fh, fw = frame_bgr.shape[:2]
+        frame_area = float(max(1, fh * fw))
         if det is not None and len(det):
             det[:, :4] = self._scale_coords(tensor.shape[2:], det[:, :4], frame_bgr.shape).round()
             for row in det.cpu().numpy():
@@ -295,12 +297,30 @@ class AsyncDollDetector:
                 kind = normalize_doll_kind(raw_name)
                 if kind is None:
                     continue
+                bx1 = max(0, min(fw, int(x1)))
+                by1 = max(0, min(fh, int(y1)))
+                bx2 = max(0, min(fw, int(x2)))
+                by2 = max(0, min(fh, int(y2)))
+                bw, bh = bx2 - bx1, by2 - by1
+                if bw <= 0 or bh <= 0:
+                    continue
+                area_ratio = (bw * bh) / frame_area
+                w_ratio = bw / float(fw)
+                h_ratio = bh / float(fh)
+                # 剔除佔滿畫面或整條木板的背景誤報框（防淺棕木牆被誤認成薑餅人）
+                if (
+                    area_ratio > cfg.YOLO_MAX_BOX_AREA_RATIO
+                    or w_ratio > cfg.YOLO_MAX_BOX_W_RATIO
+                    or h_ratio > cfg.YOLO_MAX_BOX_H_RATIO
+                    or area_ratio < cfg.YOLO_MIN_BOX_AREA_RATIO
+                ):
+                    continue
                 results.append(
                     DollDetection(
                         kind=kind,
                         raw_name=raw_name,
                         conf=float(conf),
-                        xyxy=(int(x1), int(y1), int(x2), int(y2)),
+                        xyxy=(bx1, by1, bx2, by2),
                     )
                 )
         results.sort(key=lambda d: d.conf, reverse=True)

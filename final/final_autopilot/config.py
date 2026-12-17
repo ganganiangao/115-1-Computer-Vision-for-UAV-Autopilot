@@ -63,10 +63,14 @@ FACE_RANGE_CM = (25.0, 240.0)
 # Lab9 YOLOv7 娃娃偵測參數（整合新版 lab9_video.py 分類門檻 + 跳幀非同步推論）
 # ==========================================
 YOLO_IMG_SIZE = 640           # 預設 640 (~10-11 FPS CPU)；也可用 --yolo-size 448 (~15 FPS) 或 1280
-YOLO_CONF_THRES = 0.30        # 共通預設信心門檻
-YOLO_CONF_SNORLAX = 0.45      # Snorlax (class 0) 專用門檻（實測分數 0.89~0.96，略高可防誤報）
-YOLO_CONF_GINGER = 0.30       # gingerbread man (class 1) 專用門檻（實測遠距約 0.44~0.62）
+YOLO_CONF_THRES = 0.38        # 共通預設信心門檻
+YOLO_CONF_SNORLAX = 0.38      # Snorlax (class 0) 專用門檻（實測 F:641 半切卡比獸已達 0.51）
+YOLO_CONF_GINGER = 0.42       # gingerbread man (class 1) 專用門檻（搭配超大木牆框濾除防誤報）
 YOLO_IOU_THRES = 0.65         # 對齊新版 lab9_video.py (--iou 0.65)
+YOLO_MAX_BOX_AREA_RATIO = 0.36  # 剔除面積 > 36% 的木牆/背景全畫面誤報框（1820 實飛誤報達 88~96%）
+YOLO_MAX_BOX_W_RATIO = 0.65     # 剔除寬度 > 65% 畫面的背景誤報框
+YOLO_MAX_BOX_H_RATIO = 0.70     # 剔除高度 > 70% 畫面的木板條誤報框
+YOLO_MIN_BOX_AREA_RATIO = 0.003 # 保留遠距/部分入鏡真娃娃（1820 F:641 真卡比獸為 0.01）
 YOLO_EVERY_N_FRAMES = 6       # 每 6 幀才送 1 幀推論（11 FPS 推論下不吃滿 CPU）
 YOLO_MIN_INTERVAL_S = 0.22    # 兩次 YOLOv7 推論最小間隔 (s，最高 ~4.5 Hz)
 YOLO_CPU_THREADS = 4          # 保留 CPU 執行緒給 OpenCV 主迴圈與錄影執行緒
@@ -74,27 +78,32 @@ DOLL_CONFIRM_HITS = 3         # 連續/累計同類偵測 3 次即鎖定娃娃�
 DOLL_STALE_SEC = 1.2          # 超過此秒數的推論結果不再顯示為即時框
 
 # ==========================================
-# 第一段 (10%)：看到人臉 -> 向上飛越板子 -> 看娃娃並對齊 Marker 1
+# 第一段 (10%)：看到人臉 -> 向上飛越板子 -> 降高掃描娃娃 -> Y 優先對齊 Marker 1
 # ==========================================
 S1_FWD_RC = 22                # 起點前進搜尋人臉速度
 S1_FACE_CENTER_KP = 0.08      # 看到人臉時微幅左右對中 (px -> RC)，上限 ±10
 S1_FACE_TRIGGER_CM = 135.0    # 人臉距離 <= 此值時開始向上飛越板子
 S1_SEARCH_MAX_S = 12.0        # 搜尋人臉超時保護 (s)
 
-S1_CLIMB_RC = 30              # 向上爬升越過板子的 UD 速度
-S1_BOARD_CLEAR_HEIGHT_CM = 170  # 飛越板子的目標高度 (cm，爬升前以 ToF/Height 量測)
-S1_CLIMB_MAX_S = 5.0          # 爬升超時保護 (s)
+S1_CLIMB_RC = 35              # 原 30 -> 35，快速爬升越過約 162cm 高白板
+S1_BOARD_CLEAR_HEIGHT_CM = 200  # 原 170 -> 200cm（高出白板頂端 ~35-40cm 安全餘裕）
+S1_CLIMB_MAX_S = 5.5          # 爬升超時保護 (s)
 
 S1_CROSS_RC = 26              # 飛越板子上方的向前速度
-S1_CROSS_MIN_S = 2.0          # 至少前進此秒數確保已通過板子再開始降高找 Marker 1
-S1_CROSS_MAX_S = 4.2          # 飛越超時後轉入尋找 Marker 1
-S1_MARKER1_CAPTURE_DIST_CM = 175.0  # 通過板子後若看到 Marker 1 且距離 <= 此值即轉入對齊
+S1_CROSS_MIN_S = 1.6          # 至少前進此秒數確保已起飛越過板子前緣
+S1_CROSS_MAX_S = 4.2          # 飛越超時後轉入降高掃描娃娃
+S1_BOARD_DIP_TOF_CM = 95      # ToF 低於此值判定正處白板正上方（1820 實飛曾降至 18cm）
+S1_BOARD_CLEAR_TOF_CM = 140   # 過板後 ToF 回升超過此值代表已飛過白板後方
+S1_MARKER1_CAPTURE_DIST_CM = 210.0  # 若未測到 ToF 驟降但已飛 2.8s 且看到 Marker 1 <= 此距離亦切入降高
 
-S1_SEARCH_M1_DESCEND_HEIGHT_CM = 115  # 過板子後若還沒看到 Marker 1，緩降至此高度尋找
-S1_DOLL_SCAN_WAIT_S = 1.2     # 對齊 Marker 1 後若仍未辨識出娃娃，等待此秒數即啟動微退低頭掃描
-S1_DOLL_SCAN_DIST_CM = 122.0  # 掃描 Marker 1 下方娃娃時的目標距離 (cm)
-S1_DOLL_SCAN_Y_OFFSET_CM = -16.0  # 掃描娃娃時略微降低相機高度 (cm)
-S1_DOLL_SCAN_MAX_S = 6.0      # 娃娃掃描超時 (s)，超時後懸停等待或按 [o]/[p] 手動指定
+S1_DOLL_SCAN_ALT_CM = 100     # 過板後先降至此高度（ToF），讓 Marker 1 下方娃娃清楚入鏡
+S1_DOLL_SCAN_START_ALT_CM = 155  # 高度降至 <= 155cm 後才開始 YOLOv7 投票，避免高空盯木牆
+S1_DOLL_SCAN_DIST_CM = 135.0  # 掃描娃娃時與 Marker 1 維持的理想距離 (cm)
+S1_DOLL_SCAN_MAX_S = 10.0     # 娃娃掃描超時 (s)，超時後懸停等待或按 [o]/[p] 手動指定
+S1_DOLL_SCAN_WAIT_S = 1.2     # （相容 v1）
+S1_DOLL_SCAN_Y_OFFSET_CM = -16.0  # （相容 v1）
+S1_SEARCH_M1_DESCEND_HEIGHT_CM = 115  # 遺失 Marker 1 時的預設目標高度 (cm)
+S1_Y_PRIORITY_ERR_CM = 16.0   # 對齊 Marker 1 時若 |Y| > 16cm 先降/升對齊高度，不衝近牆以免掉框
 
 # ==========================================
 # 第二段 (30%)：牆上黑線追蹤（沿用 Lab11 v3 並提速 + 修正 215114 瓶頸）
