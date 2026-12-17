@@ -1,1 +1,8 @@
 lab9/datasets.zip
+# Python 快取
+__pycache__/
+*.py[cod]
+
+# 壓縮檔與影音輸出
+*.zip
+*.mp4
