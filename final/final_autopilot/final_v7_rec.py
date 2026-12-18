@@ -50,6 +50,7 @@ try:
     from .doll_detector import AsyncDollDetector
     from .face_detector import FaceDetector
     from .final_recorder import FinalDebugRecorder
+    from .tello_cmd import TelloCommandLink
     from .wall_follower import (
         AstraLineFollower,
         centerlines,
@@ -64,6 +65,7 @@ except ImportError:
     from doll_detector import AsyncDollDetector
     from face_detector import FaceDetector
     from final_recorder import FinalDebugRecorder
+    from tello_cmd import TelloCommandLink
     from wall_follower import (
         AstraLineFollower,
         centerlines,
@@ -406,6 +408,7 @@ class MissionContext:
         # §6 手動介入按鍵與真正送出 RC 追蹤
         self.last_key, self.prev_key, self.prev_key_t = "", "", 0.0
         self.sent_rc = (0, 0, 0, 0)
+        self.takeoff_error_msg = ""
 
     def enter_state(self, new_state: int, now: float, reason: str = ""):
         old_name = STATE_NAMES.get(self.state, str(self.state))
@@ -557,12 +560,14 @@ def diagnose_takeoff_failure(drone):
         print(f"[DIAG] -> {h}")
 
 
-def async_takeoff(drone, ctx: MissionContext, follower, aruco_pids, face_det, doll_det):
+def async_takeoff(drone, ctx: MissionContext, follower, aruco_pids, face_det, doll_det, cmd_link: Optional[TelloCommandLink] = None):
     if ctx.is_busy_cmd or ctx.is_flying:
         print(f"[WARN] 忽略起飛指令 (is_busy_cmd={ctx.is_busy_cmd}, is_flying={ctx.is_flying})")
         return
     ctx.is_busy_cmd = True
     ctx.land_requested = False
+    ctx.takeoff_error_msg = ""
+    link = cmd_link or TelloCommandLink(drone)
     try:
         ctx.manual_hold = False
         # §3.5 保留起飛前按 [o]/[p] 指定的路線與降落側（依起飛狀態決定是否套用）
@@ -572,8 +577,13 @@ def async_takeoff(drone, ctx: MissionContext, follower, aruco_pids, face_det, do
             ctx.wall_route = saved[0] or ctx.preset_route
         if ctx.state >= S4_CLIMB_SCAN_M4:            # 已經過了辨識娃娃②的狀態
             ctx.stage4_doll, ctx.land_side = saved[1], saved[2]
-        print(f"[CMD] 發送 takeoff 指令中... ({format_tello_health(drone)})")
-        drone.takeoff()
+        print(f"[CMD] 發送 takeoff 指令中... ({link.format_health()})")
+        ok, hud_msg, raw_resp = link.safe_takeoff()
+        if not ok:
+            ctx.is_flying = False
+            ctx.takeoff_error_msg = hud_msg
+            print(f"[Takeoff Error] takeoff 未起飛 (raw='{raw_resp}') | {hud_msg}")
+            return
         curr_yaw = float(safe_get(drone.get_yaw, 0))
         ctx.start_yaw = curr_yaw
         ctx.wall_yaw = curr_yaw
@@ -583,6 +593,7 @@ def async_takeoff(drone, ctx: MissionContext, follower, aruco_pids, face_det, do
         ctx.state_enter_time = ctx.mission_start_time
         ctx.track_start_time = ctx.mission_start_time
         ctx.is_flying = True
+        ctx.takeoff_error_msg = ""
         print(
             f"[INFO] Takeoff complete | StartState={STATE_NAMES[ctx.state]} | "
             f"Wall={ctx.wall_route or '?'} | S4={ctx.stage4_doll or '?'}({ctx.land_side or '?'}) | "
@@ -592,44 +603,46 @@ def async_takeoff(drone, ctx: MissionContext, follower, aruco_pids, face_det, do
         if ctx.land_requested:
             ctx.manual_hold = True
             print("[INFO] 偵測到起飛期間已請求降落，立即執行自動降落...")
-            drone.send_rc_control(0, 0, 0, 0)
-            time.sleep(0.15)
-            drone.land()
-            ctx.is_flying = False
+            landed, _ = link.safe_land()
+            if landed:
+                ctx.is_flying = False
             ctx.land_requested = False
             print("[INFO] Deferred Land complete")
     except Exception as e:
+        ctx.is_flying = False
+        ctx.takeoff_error_msg = f"Takeoff Exception: {e}"
         print(f"[Takeoff Error] {e}")
         diagnose_takeoff_failure(drone)
     finally:
         ctx.is_busy_cmd = False
 
 
-def async_move_forward_under_board(drone, ctx: MissionContext, dist_cm: int):
-    """§2.3 使用 Tello SDK 定距移動穿過板子 B，確保機身完全離開板子後方再允許上升或橫移。"""
+def async_move_forward_under_board(drone, ctx: MissionContext, dist_cm: int, cmd_link: Optional[TelloCommandLink] = None):
+    """§2.3 使用 Tello SDK 單次定距移動穿過板子 B（清舊回應、不重試），確保機身完全離開板後。"""
     dist_cm = int(max(20, min(500, round(dist_cm))))
     ctx.is_busy_cmd = True
+    link = cmd_link or TelloCommandLink(drone)
     try:
-        drone.send_rc_control(0, 0, 0, 0)
-        time.sleep(0.15)
         print(f"[CMD] 發送 SDK move_forward({dist_cm}cm) 穿過板子 B 下方...")
-        drone.move_forward(dist_cm)
-        drone.send_rc_control(0, 0, 0, 0)
-        ctx.s4_under_board_done = True
-        print(f"[INFO] SDK move_forward({dist_cm}cm) 完成！機身已完全穿過板子 B。")
+        ok, resp = link.safe_move_forward(dist_cm)
+        link.send_rc_zero()
+        if ok:
+            ctx.s4_under_board_done = True
+            print(f"[INFO] SDK move_forward({dist_cm}cm) 完成！機身已完全穿過板子 B。")
+        else:
+            ctx.s4_under_board_error = resp
+            ctx.manual_hold = True
+            print(f"[ERROR] SDK move_forward({dist_cm}cm) 失敗: {resp} -> 已鎖定懸停保護，嚴禁撞板上升！")
     except Exception as e:
         ctx.s4_under_board_error = str(e)
         ctx.manual_hold = True
-        try:
-            drone.send_rc_control(0, 0, 0, 0)
-        except Exception:
-            pass
+        link.send_rc_zero()
         print(f"[ERROR] SDK move_forward({dist_cm}cm) 失敗: {e} -> 已鎖定懸停保護，嚴禁撞板上升！")
     finally:
         ctx.is_busy_cmd = False
 
 
-def async_land(drone, ctx: MissionContext):
+def async_land(drone, ctx: MissionContext, cmd_link: Optional[TelloCommandLink] = None):
     if ctx.is_busy_cmd:
         if not ctx.land_requested:
             ctx.land_requested = True
@@ -639,34 +652,55 @@ def async_land(drone, ctx: MissionContext):
     ctx.is_busy_cmd = True
     ctx.manual_hold = True
     ctx.land_requested = False
+    link = cmd_link or TelloCommandLink(drone)
     try:
-        drone.send_rc_control(0, 0, 0, 0)
-        time.sleep(0.2)
         print("[CMD] 發送 land 指令中...")
-        drone.land()
-        ctx.is_flying = False
-        if ctx.mission_start_time > 0:
-            total_t = time.time() - ctx.mission_start_time
-            print(f"[INFO] Land complete | Total flight time: {total_t:.1f}s")
+        landed, resp = link.safe_land()
+        if landed:
+            ctx.is_flying = False
+            if ctx.mission_start_time > 0:
+                total_t = time.time() - ctx.mission_start_time
+                print(f"[INFO] Land complete | Total flight time: {total_t:.1f}s")
+            else:
+                print("[INFO] Land complete")
         else:
-            print("[INFO] Land complete")
+            print(f"[Land Error] land 回應異常: {resp}")
     except Exception as e:
         print(f"[Land Error] {e}")
     finally:
         ctx.is_busy_cmd = False
 
 
-def sync_emergency_land(drone, ctx: MissionContext):
+def sync_emergency_land(drone, ctx: MissionContext, cmd_link: Optional[TelloCommandLink] = None):
     ctx.manual_hold = True
+    link = cmd_link or TelloCommandLink(drone)
     try:
-        drone.send_rc_control(0, 0, 0, 0)
+        link.send_rc_zero()
         time.sleep(0.15)
-        if ctx.is_flying:
+        airborne, _, _ = link.is_physically_airborne()
+        if ctx.is_flying or airborne:
             print("[EMERGENCY] ESC 觸發同步急降...")
-            drone.land()
+            link.safe_land()
             ctx.is_flying = False
     except Exception as e:
         print(f"[Emergency Land Error] {e}")
+
+
+def async_sdk_refresh(ctx: MissionContext, cmd_link: TelloCommandLink):
+    """[f] 地面強制重送 SDK command 並回報完整機況/序號，排除閒置斷線或殘留回應。"""
+    if ctx.is_busy_cmd or ctx.is_flying:
+        print("[WARN] 飛行中或指令忙碌中，略過 SDK 重連")
+        return
+    ctx.is_busy_cmd = True
+    try:
+        resp = cmd_link.ensure_sdk_ready()
+        cmd_link.query_identity()
+        ctx.takeoff_error_msg = ""
+        print(f"[SDK] 手動重連 'command' -> '{resp}' | {cmd_link.format_health()}")
+    except Exception as e:
+        print(f"[SDK] 手動重連失敗: {e}")
+    finally:
+        ctx.is_busy_cmd = False
 
 
 MOVE_KEYS = {
@@ -675,7 +709,7 @@ MOVE_KEYS = {
 }
 OTHER_KEYS = {
     "1": "起飛", "2": "降落", "3": "急停懸停", "g": "恢復自動",
-    "t": "切換模擬", "k": "切換錄影", "r": "重置任務",
+    "t": "切換模擬", "k": "切換錄影", "r": "重置任務", "f": "SDK重連診斷",
     "n": "下一個狀態", "b": "上一個狀態",
     "7": "跳Stage1", "8": "跳S1掃娃娃", "9": "跳Stage3", "0": "跳Stage4",
     "o": "指定卡比獸", "p": "指定薑餅人",
@@ -710,7 +744,7 @@ def track_sent_rc(drone, ctx: MissionContext):
     drone.send_rc_control = send
 
 
-def handle_keyboard(drone, key, ctx: MissionContext, follower, aruco_pids, face_det, doll_det):
+def handle_keyboard(drone, key, ctx: MissionContext, follower, aruco_pids, face_det, doll_det, cmd_link: Optional[TelloCommandLink] = None):
     fb_speed = 40
     lf_speed = 40
     ud_speed = 45
@@ -720,11 +754,14 @@ def handle_keyboard(drone, key, ctx: MissionContext, follower, aruco_pids, face_
     if key == ord("1"):
         threading.Thread(
             target=async_takeoff,
-            args=(drone, ctx, follower, aruco_pids, face_det, doll_det),
+            args=(drone, ctx, follower, aruco_pids, face_det, doll_det, cmd_link),
             daemon=True,
         ).start()
     elif key == ord("2"):
-        threading.Thread(target=async_land, args=(drone, ctx), daemon=True).start()
+        threading.Thread(target=async_land, args=(drone, ctx, cmd_link), daemon=True).start()
+    elif key == ord("f"):
+        if cmd_link is not None:
+            threading.Thread(target=async_sdk_refresh, args=(ctx, cmd_link), daemon=True).start()
     elif key == ord("3"):
         ctx.manual_hold = True
         ctx.manual_cmd_until = 0.0
@@ -891,7 +928,7 @@ def handle_keyboard(drone, key, ctx: MissionContext, follower, aruco_pids, face_
             f"ToF:{safe_get(drone.get_distance_tof)}cm | Yaw:{safe_get(drone.get_yaw)}°"
         )
     elif key == ord("6"):
-        print(f"[QUERY] {format_tello_health(drone)}")
+        print(f"[QUERY] {cmd_link.format_health() if cmd_link is not None else format_tello_health(drone)}")
 
 
 # ==========================================
@@ -1001,8 +1038,10 @@ def build_dashboard_panel(
         (190, 190, 190), 0.50, 26,
     )
     lr, fb, ud, yaw = rc
-    put(f"RC OUTPUT      : LR={lr:+d}  FB={fb:+d}  UD={ud:+d}  YAW={yaw:+d}", (0, 230, 255), 0.56, 30)
-    put("HOTKEYS: [1]TO [2]LND [3]HLD [g]GO [m]INTV [t]DRY [7/8/9/0]STG [o/p]DOLL", (150, 150, 150), 0.42, 22)
+    put(f"RC OUTPUT      : LR={lr:+d}  FB={fb:+d}  UD={ud:+d}  YAW={yaw:+d}", (0, 230, 255), 0.56, 26)
+    if ctx.takeoff_error_msg:
+        put(f"TAKEOFF ERR    : {ctx.takeoff_error_msg[:54]}", (80, 90, 255), 0.45, 22)
+    put("HOTKEYS: [1]TO [2]LND [3]HLD [g]GO [f]SDK [m]INTV [t]DRY [o/p]DOLL", (150, 150, 150), 0.42, 22)
     return panel
 
 
@@ -1097,8 +1136,10 @@ def main():
     drone = Tello()
     drone.connect()
     track_sent_rc(drone, ctx)
+    cmd_link = TelloCommandLink(drone)
+    cmd_link.query_identity()
     print("=" * 78)
-    print(f"[SYSTEM] Tello Connected | {format_tello_health(drone)}")
+    print(f"[SYSTEM] Tello Connected | {cmd_link.format_health()}")
     print(
         f"[FINAL v7] StartState={STATE_NAMES[ctx.state]} | S1Cross>={cfg.S1_CROSS_MIN_S:.1f}s(dip<{cfg.S1_BOARD_DIP_TOF_CM}) "
         f"| S2W={cfg.LINE_WIDTH_NEAR_RATIO:.2f}/{cfg.LINE_WIDTH_VERY_NEAR:.2f} "
@@ -1106,9 +1147,10 @@ def main():
         f"| S4Land={cfg.S4_LAND_TARGET_DIST:.0f}+-{cfg.S4_LAND_Z_TOL_CM:.0f}cm(NoFwd<={cfg.S4_LOST_NO_FWD_DIST_CM:.0f}) "
         f"| YOLO={'OK(' + doll_det.device.upper() + f' 1/{args.yolo_every}f)' if doll_det.available else 'DISABLED'}"
     )
-    print("快捷鍵: [1]起飛 [2]降落 [3]急停 [g]恢復 [m]人工介入 [r]重置 [t]模擬 [7/8/9/0]切階段 [o]卡比獸 [p]薑餅人 [n/b]切狀態 [ESC]急降")
+    print("快捷鍵: [1]起飛 [2]降落 [3]急停 [g]恢復 [f]SDK重連 [m]人工介入 [r]重置 [t]模擬 [7/8/9/0]切階段 [o]卡比獸 [p]薑餅人 [n/b]切狀態 [ESC]急降")
     print("=" * 78)
     drone.streamon()
+    cmd_link.clear_responses()
     time.sleep(2)
     frame_read = drone.get_frame_read()
 
@@ -1122,6 +1164,7 @@ def main():
     try:
         while True:
             now = time.time()
+            cmd_link.tick_idle_keepalive(ctx.is_flying, ctx.dry_run, ctx.is_busy_cmd, now)
             frame = frame_read.frame
 
             if frame is None or frame is prev_frame or (now - last_process_time) < min_frame_dt:
@@ -1129,9 +1172,9 @@ def main():
                 if key != 255 and key != -1:
                     log_key(ctx, recorder, key)
                     if key == 27:
-                        sync_emergency_land(drone, ctx)
+                        sync_emergency_land(drone, ctx, cmd_link)
                         break
-                    handle_keyboard(drone, key, ctx, follower, aruco_pids, face_det, doll_det)
+                    handle_keyboard(drone, key, ctx, follower, aruco_pids, face_det, doll_det, cmd_link)
                 elif (
                     ctx.is_flying and not ctx.dry_run and not ctx.is_busy_cmd
                     and ctx.manual_hold and now > ctx.manual_cmd_until and (now - last_rc_time) >= 0.1
@@ -1969,7 +2012,7 @@ def main():
                         ctx.is_busy_cmd = True
                         threading.Thread(
                             target=async_move_forward_under_board,
-                            args=(drone, ctx, move_cm),
+                            args=(drone, ctx, move_cm, cmd_link),
                             daemon=True,
                         ).start()
 
@@ -2164,7 +2207,7 @@ def main():
                             if ctx.dry_run:
                                 print(f"\n[DRY-RUN] 完成期末賽道！模擬降落於 {side} 側 Marker {cfg.ARUCO_ID_LAND}！\n")
                             else:
-                                threading.Thread(target=async_land, args=(drone, ctx), daemon=True).start()
+                                threading.Thread(target=async_land, args=(drone, ctx, cmd_link), daemon=True).start()
                     else:
                         ctx.lost_marker_frames += 1
                         ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
@@ -2252,6 +2295,13 @@ def main():
                 f"RC:[LR:{lr_speed:+d} FB:{fwd_speed:+d} UD:{up_speed:+d} YAW:{yaw_cmd:+d}] H:{height_cm} ToF:{tof_cm} Yaw:{curr_yaw:.0f}",
                 (15, 84), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (0, 255, 255), 2,
             )
+            if ctx.takeoff_error_msg:
+                cv2.rectangle(display_frame, (10, 94), (min(w_img - 10, 940), 124), (20, 20, 170), -1)
+                cv2.putText(
+                    display_frame,
+                    f"[TAKEOFF ERR] {ctx.takeoff_error_msg[:74]}",
+                    (16, 115), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (255, 255, 255), 2,
+                )
 
             if now - last_debug_print >= cfg.DEBUG_LOG_INTERVAL:
                 last_debug_print = now
@@ -2340,9 +2390,9 @@ def main():
             if key != 255 and key != -1:
                 log_key(ctx, recorder, key)
                 if key == 27:
-                    sync_emergency_land(drone, ctx)
+                    sync_emergency_land(drone, ctx, cmd_link)
                     break
-                handle_keyboard(drone, key, ctx, follower, aruco_pids, face_det, doll_det)
+                handle_keyboard(drone, key, ctx, follower, aruco_pids, face_det, doll_det, cmd_link)
             else:
                 # §2.1 移除 ctx.state < MISSION_DONE，確保進入完成狀態後仍持續發送 (0,0,0,0) 懸停不失控！
                 if ctx.is_flying and not ctx.dry_run and not ctx.is_busy_cmd:
@@ -2354,7 +2404,7 @@ def main():
                         last_rc_time = now
 
     except KeyboardInterrupt:
-        sync_emergency_land(drone, ctx)
+        sync_emergency_land(drone, ctx, cmd_link)
     finally:
         try:
             doll_det.close()

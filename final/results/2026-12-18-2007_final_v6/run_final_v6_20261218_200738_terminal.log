@@ -1,0 +1,338 @@
+[REC] 實驗資料夾: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-18-2007_final_v6
+[REC] 錄製影片檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-18-2007_final_v6\run_final_v6_20261218_200738.mp4
+[REC] 寫入遙測檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-18-2007_final_v6\run_final_v6_20261218_200738.csv
+[REC] 終端機日誌: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-18-2007_final_v6\run_final_v6_20261218_200738_terminal.log
+[CALIB] Loaded Tello calibration from: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\final_autopilot\assets\calibration_result.xml
+C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\final_autopilot\yolov7\models\experimental.py:252: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  ckpt = torch.load(w, map_location=map_location)  # load
+Fusing layers... 
+IDetect.fuse
+C:\Users\user\anaconda3\envs\uav\lib\site-packages\torch\functional.py:534: UserWarning: torch.meshgrid: in an upcoming release, it will be required to pass the indexing argument. (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\builder\windows\pytorch\aten\src\ATen\native\TensorShape.cpp:3596.)
+  return _VF.meshgrid(tensors, **kwargs)  # type: ignore[attr-defined]
+[YOLO] Loaded best.pt on CPU | classes=['Snorlax', 'gingerbread man'] | cls_conf=[0.33, 0.48] | iou=0.65 | img=640 | every=6f/0.22s | warmup=173ms
+==============================================================================
+[SYSTEM] Tello Connected | Battery: 63% | Temp: 69.0°C
+[FINAL v6] StartState=S1_SEARCH_FACE | S3M2Target=395cm | S4HoleToF=53cm[46..58] | S4Under=SDK(+45cm) | S4Land=48+-8cm | YOLO=OK(CPU 1/6f)
+快捷鍵: [1]起飛 [2]降落 [3]急停 [g]恢復 [m]人工介入 [r]重置 [t]模擬 [7/8/9/0]切階段 [o]卡比獸 [p]薑餅人 [n/b]切狀態 [ESC]急降
+==============================================================================
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:78 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.9s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:121 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.9s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:179 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:254 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:277 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[KEY] F:289 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.9s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (3.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (3.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (3.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (7.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:504 n = 下一個狀態 | 狀態 S1_SEARCH_FACE
+
+[TRANSITION] S1_SEARCH_FACE -> S1_CLIMB_BOARD | Manual [n]
+[IDL|STG1:S1_CLIMB_BOARD] Climb H=0 ToF=10 cnt=0 => RC(LR:+0, FB:+0, UD:+35, YAW:+18)
+[IDL|STG1:S1_CLIMB_BOARD] Climb H=0 ToF=10 cnt=0 => RC(LR:+0, FB:+0, UD:+35, YAW:+18)
+[IDL|STG1:S1_CLIMB_BOARD] Climb H=0 ToF=10 cnt=0 => RC(LR:+0, FB:+0, UD:+35, YAW:+18)
+[KEY] F:535 b = 上一個狀態 | 狀態 S1_CLIMB_BOARD
+
+[TRANSITION] S1_CLIMB_BOARD -> S1_SEARCH_FACE | Manual [b]
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.9s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:624 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:643 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.9s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:716 m = 人工介入(翻轉/接住) | 狀態 S1_SEARCH_FACE
+[MANUAL] 已標記人工介入(翻轉/接住)並鎖定懸停，請按 [ESC] 結束或 [g] 恢復
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (2.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (3.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[KEY] F:740 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.9s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:772 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:790 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[KEY] F:803 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (3.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (3.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (3.9s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.9s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (7.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (7.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:1028 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[KEY] F:1034 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[WARN] 忽略起飛指令 (is_busy_cmd=True, is_flying=False)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:1039 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[KEY] F:1045 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[WARN] 忽略起飛指令 (is_busy_cmd=True, is_flying=False)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:1050 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[KEY] F:1054 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[WARN] 忽略起飛指令 (is_busy_cmd=True, is_flying=False)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:1099 b = 上一個狀態 | 狀態 S1_SEARCH_FACE
+
+[TRANSITION] S1_SEARCH_FACE -> S1_SEARCH_FACE | Manual [b]
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:1108 n = 下一個狀態 | 狀態 S1_SEARCH_FACE
+
+[TRANSITION] S1_SEARCH_FACE -> S1_CLIMB_BOARD | Manual [n]
+[IDL|STG1:S1_CLIMB_BOARD] Climb H=0 ToF=10 cnt=0 => RC(LR:+0, FB:+0, UD:+35, YAW:+18)
+[KEY] F:1121 b = 上一個狀態 | 狀態 S1_CLIMB_BOARD
+
+[TRANSITION] S1_CLIMB_BOARD -> S1_SEARCH_FACE | Manual [b]
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:1132 n = 下一個狀態 | 狀態 S1_SEARCH_FACE
+
+[TRANSITION] S1_SEARCH_FACE -> S1_CLIMB_BOARD | Manual [n]
+[IDL|STG1:S1_CLIMB_BOARD] Climb H=0 ToF=10 cnt=0 => RC(LR:+0, FB:+0, UD:+35, YAW:+18)
+[KEY] F:1138 b = 上一個狀態 | 狀態 S1_CLIMB_BOARD
+
+[TRANSITION] S1_CLIMB_BOARD -> S1_SEARCH_FACE | Manual [b]
+[KEY] F:1144 n = 下一個狀態 | 狀態 S1_SEARCH_FACE
+
+[TRANSITION] S1_SEARCH_FACE -> S1_CLIMB_BOARD | Manual [n]
+[IDL|STG1:S1_CLIMB_BOARD] Climb H=0 ToF=10 cnt=0 => RC(LR:+0, FB:+0, UD:+35, YAW:+18)
+[KEY] F:1149 b = 上一個狀態 | 狀態 S1_CLIMB_BOARD
+
+[TRANSITION] S1_CLIMB_BOARD -> S1_SEARCH_FACE | Manual [b]
+[KEY] F:1154 n = 下一個狀態 | 狀態 S1_SEARCH_FACE
+
+[TRANSITION] S1_SEARCH_FACE -> S1_CLIMB_BOARD | Manual [n]
+[IDL|STG1:S1_CLIMB_BOARD] Climb H=0 ToF=10 cnt=0 => RC(LR:+0, FB:+0, UD:+35, YAW:+18)
+[KEY] F:1162 n = 下一個狀態 | 狀態 S1_CLIMB_BOARD
+
+[TRANSITION] S1_CLIMB_BOARD -> S1_CROSS_BOARD | Manual [n]
+[S1] 偵測到白板正上方 (ToF=10cm, H=0cm, t=0.0s)
+[IDL|STG1:S1_CROSS_BOARD] Cross t=0.2s H=0 ToF=10 DIP->CLR(0/4) => RC(LR:+0, FB:+28, UD:+18, YAW:+18)
+[KEY] F:1171 r = 重置任務 | 狀態 S1_CROSS_BOARD
+[INFO] Reset mission to S1_SEARCH_FACE
+[KEY] F:1176 r = 重置任務 | 狀態 S1_SEARCH_FACE
+[INFO] Reset mission to S1_SEARCH_FACE
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:1181 r = 重置任務 | 狀態 S1_SEARCH_FACE
+[INFO] Reset mission to S1_SEARCH_FACE
+[KEY] F:1185 r = 重置任務 | 狀態 S1_SEARCH_FACE
+[INFO] Reset mission to S1_SEARCH_FACE
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:1220 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[KEY] F:1231 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:1237 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[WARN] 忽略起飛指令 (is_busy_cmd=True, is_flying=False)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[KEY] F:1241 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:1246 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[WARN] 忽略起飛指令 (is_busy_cmd=True, is_flying=False)
+[Takeoff Error] Command 'takeoff' was unsuccessful for 4 tries. Latest response:	'error'
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:+18)
+[KEY] F:1257 2 = 降落 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 land 指令中...
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (0.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[Land Error] Command 'land' was unsuccessful for 4 tries. Latest response:	'error'
+[HLD|STG1:S1_SEARCH_FACE] Forwarding to find face (1.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[KEY] F:1286 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中...
+[INFO] Takeoff complete | StartState=S1_SEARCH_FACE | Wall=? | S4=?(?) | Height=0cm | ToF=10cm | Yaw=-12.0°
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (0.1s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (0.4s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (0.8s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (1.2s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (1.5s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (1.9s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (2.3s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (2.6s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (3.0s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (3.4s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (3.7s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (4.1s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[FLY|STG1:S1_SEARCH_FACE] Forwarding to find face (4.5s) => RC(LR:+0, FB:+22, UD:+0, YAW:+0)
+[KEY] F:1422 ESC = ESC 緊急降落 | 狀態 S1_SEARCH_FACE
+[EMERGENCY] ESC 觸發同步急降...
+[Emergency Land Error] Command 'land' was unsuccessful for 4 tries. Latest response:	'error'
+==============================================================================
+[REC] 實驗記錄完成！共 1422 幀 (掉幀: 0, 時長: 57.0s)
+[REC] 資料夾: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-18-2007_final_v6
+[REC] 影片檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-18-2007_final_v6\run_final_v6_20261218_200738.mp4
+[REC] 遙測檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-18-2007_final_v6\run_final_v6_20261218_200738.csv
+[REC] 終端機: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-18-2007_final_v6\run_final_v6_20261218_200738_terminal.log
+[REC] 除錯檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-18-2007_final_v6\fix.md
+==============================================================================
