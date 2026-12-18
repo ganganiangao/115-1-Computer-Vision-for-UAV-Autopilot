@@ -1,0 +1,304 @@
+[REC] 實驗資料夾: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2207_final_v4
+[REC] 錄製影片檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2207_final_v4\run_final_v4_20261217_220752.mp4
+[REC] 寫入遙測檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2207_final_v4\run_final_v4_20261217_220752.csv
+[REC] 終端機日誌: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2207_final_v4\run_final_v4_20261217_220752_terminal.log
+[CALIB] Loaded Tello calibration from: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\final_autopilot\assets\calibration_result.xml
+C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\final_autopilot\yolov7\models\experimental.py:252: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  ckpt = torch.load(w, map_location=map_location)  # load
+Fusing layers... 
+IDetect.fuse
+C:\Users\user\anaconda3\envs\uav\lib\site-packages\torch\functional.py:534: UserWarning: torch.meshgrid: in an upcoming release, it will be required to pass the indexing argument. (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\builder\windows\pytorch\aten\src\ATen\native\TensorShape.cpp:3596.)
+  return _VF.meshgrid(tensors, **kwargs)  # type: ignore[attr-defined]
+[YOLO] Loaded best.pt on CPU | classes=['Snorlax', 'gingerbread man'] | cls_conf=[0.33, 0.48] | iou=0.65 | img=640 | every=6f/0.22s | warmup=162ms
+==============================================================================
+[SYSTEM] Tello Connected | Battery: 83% | Temp: 82.5°C
+[FINAL v4] StartState=S1_SEARCH_FACE | FaceTrig=140cm(top<=38px) | ClearAlt=210cm | DollScanAlt=68cm | Conf=[S:0.33,G:0.48] | YOLO=OK(CPU 1/6f)
+快捷鍵: [1]起飛 [2]降落 [3]急停 [g]恢復 [t]模擬 [7/8/9/0]切階段 [o]卡比獸 [p]薑餅人 [n/b]切狀態 [ESC]急降
+==============================================================================
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.9s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (7.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (7.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+
+[TRANSITION] S1_SEARCH_FACE -> S1_CLIMB_BOARD | Manual [n]
+[IDL|STG1:S1_CLIMB_BOARD] Climb H=0 ToF=10 cnt=0 => RC(LR:+0, FB:+0, UD:+35, YAW:-20)
+
+[TRANSITION] S1_CLIMB_BOARD -> S1_CROSS_BOARD | Manual [n]
+[S1] 偵測到白板正上方 (ToF=10cm, H=0cm, t=0.0s)
+[IDL|STG1:S1_CROSS_BOARD] Cross t=0.1s H=0 ToF=10 DIP->CLR(0/4) => RC(LR:+0, FB:+26, UD:+18, YAW:-20)
+[INFO] 進入 S1 掃描娃娃：已清除 wall_route 並重置 YOLO 投票
+
+[TRANSITION] S1_CROSS_BOARD -> S1_DESCEND_SCAN_DOLL | Manual [n]
+
+[TRANSITION] S1_DESCEND_SCAN_DOLL -> S1_ALIGN_M1 | Manual [n]
+[IDL|STG1:S1_ALIGN_M1] S1 Re-acquiring M1 (2/60) Alt:0cm | lastY:-20 | Route:None => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[WARN] 尚未鎖定娃娃路線，暫預設 snorlax (按 [p] 可切 gingerbread)
+
+[TRANSITION] S1_ALIGN_M1 -> S2_WALL_TRACK | Manual [n]
+
+[TRANSITION] S2_WALL_TRACK -> S2_ALIGN_M2 | Manual [n]
+[IDL|STG2:S2_ALIGN_M2] S2 Re-acquiring M2 (7/40) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+
+[TRANSITION] S2_ALIGN_M2 -> S3_BACKUP_FACE | Manual [n]
+
+[TRANSITION] S3_BACKUP_FACE -> S4_ROTATE_90 | Manual [n]
+[IDL|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=51 -> Target=141 (Err=+90, 0/6) => RC(LR:+0, FB:+0, UD:+18, YAW:+45)
+[IDL|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=51 -> Target=141 (Err=+90, 0/6) => RC(LR:+0, FB:+0, UD:+18, YAW:+45)
+[IDL|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=51 -> Target=141 (Err=+90, 0/6) => RC(LR:+0, FB:+0, UD:+18, YAW:+45)
+[IDL|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=51 -> Target=141 (Err=+90, 0/6) => RC(LR:+0, FB:+0, UD:+18, YAW:+45)
+[IDL|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=51 -> Target=141 (Err=+90, 0/6) => RC(LR:+0, FB:+0, UD:+18, YAW:+45)
+
+[TRANSITION] S4_ROTATE_90 -> S4_ALIGN_M3 | Manual [n]
+[IDL|STG4:S4_ALIGN_M3] S4 Searching Board M3 (0.0s) | IDs:[] => RC(LR:+0, FB:+12, UD:+16, YAW:+20)
+[IDL|STG4:S4_ALIGN_M3] S4 Searching Board M3 (0.4s) | IDs:[] => RC(LR:+0, FB:+12, UD:+16, YAW:+20)
+[IDL|STG4:S4_ALIGN_M3] S4 Searching Board M3 (0.7s) | IDs:[] => RC(LR:+0, FB:+12, UD:+16, YAW:+20)
+
+[TRANSITION] S4_ALIGN_M3 -> S4_DESCEND_BOARD | Manual [n]
+[IDL|STG4:S4_DESCEND_BOARD] DescendBoard ToF=10 H=0 t=0.1s => RC(LR:+0, FB:+0, UD:+0, YAW:+20)
+[IDL|STG4:S4_DESCEND_BOARD] DescendBoard ToF=10 H=0 t=0.4s => RC(LR:+0, FB:+0, UD:+0, YAW:+20)
+[IDL|STG4:S4_DESCEND_BOARD] DescendBoard ToF=10 H=0 t=0.8s => RC(LR:+0, FB:+0, UD:+0, YAW:+20)
+[INFO] 進入 S4 掃描娃娃：已清除 stage4_doll 並重置 YOLO 投票
+
+[TRANSITION] S4_DESCEND_BOARD -> S4_UNDER_BOARD | Manual [n]
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (0.0s/2.4s) | ToF:10cm | Doll:? => RC(LR:+0, FB:+24, UD:+13, YAW:+20)
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (0.4s/2.4s) | ToF:10cm | Doll:? => RC(LR:+0, FB:+24, UD:+13, YAW:+20)
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (0.8s/2.4s) | ToF:10cm | Doll:? => RC(LR:+0, FB:+24, UD:+13, YAW:+20)
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (1.1s/2.4s) | ToF:10cm | Doll:? => RC(LR:+0, FB:+24, UD:+13, YAW:+20)
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (1.5s/2.4s) | ToF:10cm | Doll:? => RC(LR:+0, FB:+24, UD:+13, YAW:+20)
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (1.9s/2.4s) | ToF:10cm | Doll:? => RC(LR:+0, FB:+24, UD:+13, YAW:+20)
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (2.2s/2.4s) | ToF:10cm | Doll:? => RC(LR:+0, FB:+24, UD:+13, YAW:+20)
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (2.6s/2.4s) | ToF:10cm | Doll:? => RC(LR:+0, FB:+24, UD:+13, YAW:+20)
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (3.0s/2.4s) | ToF:10cm | Doll:? => RC(LR:+0, FB:+24, UD:+13, YAW:+20)
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (3.3s/2.4s) | ToF:10cm | Doll:? => RC(LR:+0, FB:+24, UD:+13, YAW:+20)
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (3.7s/2.4s) | ToF:10cm | Doll:? => RC(LR:+0, FB:+24, UD:+13, YAW:+20)
+[INFO] 進入 S4 掃描娃娃：已清除 stage4_doll 並重置 YOLO 投票
+
+[TRANSITION] S4_UNDER_BOARD -> S4_DETECT_DOLL | Manual [n]
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (0.2s) | Votes:{'snorlax': 0, 'gingerbread': 0} | M4x0 | Baro:10cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (0.6s) | Votes:{'snorlax': 0, 'gingerbread': 0} | M4x0 | Baro:10cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (0.9s) | Votes:{'snorlax': 0, 'gingerbread': 0} | M4x0 | Baro:10cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (1.3s) | Votes:{'snorlax': 0, 'gingerbread': 0} | M4x0 | Baro:10cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (1.7s) | Votes:{'snorlax': 0, 'gingerbread': 0} | M4x0 | Baro:10cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (2.0s) | Votes:{'snorlax': 0, 'gingerbread': 0} | M4x0 | Baro:10cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (2.4s) | Votes:{'snorlax': 0, 'gingerbread': 0} | M4x0 | Baro:10cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (2.8s) | Votes:{'snorlax': 0, 'gingerbread': 0} | M4x0 | Baro:10cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (3.1s) | Votes:{'snorlax': 0, 'gingerbread': 0} | M4x0 | Baro:10cm => RC(LR:+0, FB:+0, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (3.5s) | Votes:{'snorlax': 0, 'gingerbread': 0} | M4x0 | Baro:10cm => RC(LR:+0, FB:+0, UD:+18, YAW:+20)
+[CMD] 發送 takeoff 指令中...
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+
+[TRANSITION] S1_SEARCH_FACE -> S1_CLIMB_BOARD | Manual [n]
+[IDL|STG1:S1_CLIMB_BOARD] Climb H=0 ToF=10 cnt=0 => RC(LR:+0, FB:+0, UD:+35, YAW:-20)
+
+[TRANSITION] S1_CLIMB_BOARD -> S1_CROSS_BOARD | Manual [n]
+[S1] 偵測到白板正上方 (ToF=10cm, H=0cm, t=0.0s)
+[INFO] 進入 S1 掃描娃娃：已清除 wall_route 並重置 YOLO 投票
+
+[TRANSITION] S1_CROSS_BOARD -> S1_DESCEND_SCAN_DOLL | Manual [n]
+
+[TRANSITION] S1_DESCEND_SCAN_DOLL -> S1_ALIGN_M1 | Manual [n]
+[WARN] 尚未鎖定娃娃路線，暫預設 snorlax (按 [p] 可切 gingerbread)
+
+[TRANSITION] S1_ALIGN_M1 -> S2_WALL_TRACK | Manual [n]
+[IDL|STG2:S2_WALL_TRACK] T:0.1s snorlax TRACE | Trk:14 Cross:-8.9 Corr:-14.0 W:10.2/10.0(x1.00) YawErr:+0.0 => RC(LR:-21, FB:+0, UD:+0, YAW:+0)
+
+[TRANSITION] S2_WALL_TRACK -> S2_ALIGN_M2 | Manual [n]
+
+[TRANSITION] S2_ALIGN_M2 -> S3_BACKUP_FACE | Manual [n]
+
+[TRANSITION] S3_BACKUP_FACE -> S4_ROTATE_90 | Manual [n]
+
+[TRANSITION] S4_ROTATE_90 -> S4_ALIGN_M3 | Manual [n]
+[IDL|STG4:S4_ALIGN_M3] S4 Searching Board M3 (0.1s) | IDs:[] => RC(LR:+0, FB:+12, UD:+16, YAW:+20)
+
+[TRANSITION] S4_ALIGN_M3 -> S4_DESCEND_BOARD | Manual [n]
+[INFO] 進入 S4 掃描娃娃：已清除 stage4_doll 並重置 YOLO 投票
+
+[TRANSITION] S4_DESCEND_BOARD -> S4_UNDER_BOARD | Manual [n]
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (0.1s/2.4s) | ToF:69cm | Doll:? => RC(LR:+0, FB:+24, UD:-13, YAW:+20)
+[IDL|STG4:S4_UNDER_BOARD] S4 Flying Under Board (0.5s/2.4s) | ToF:73cm | Doll:? => RC(LR:+0, FB:+24, UD:-13, YAW:+20)
+[INFO] 進入 S4 掃描娃娃：已清除 stage4_doll 並重置 YOLO 投票
+
+[TRANSITION] S4_UNDER_BOARD -> S4_DETECT_DOLL | Manual [n]
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (0.2s) | Votes:{'snorlax': 1, 'gingerbread': 0} | M4x0 | Baro:70cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (0.6s) | Votes:{'snorlax': 2, 'gingerbread': 0} | M4x0 | Baro:70cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+
+[YOLO] 第四段鎖定娃娃 = snorlax -> 降落側 = left (Marker 4)
+
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (1.0s) | Votes:{'snorlax': 3, 'gingerbread': 0} | M4x0 | Baro:70cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (1.3s) | Votes:{'snorlax': 3, 'gingerbread': 0} | M4x0 | Baro:70cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (1.7s) | Votes:{'snorlax': 3, 'gingerbread': 0} | M4x0 | Baro:70cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[IDL|STG4:S4_DETECT_DOLL] S4 Detecting Doll (2.1s) | Votes:{'snorlax': 3, 'gingerbread': 0} | M4x0 | Baro:70cm => RC(LR:+0, FB:+10, UD:+18, YAW:+20)
+[INFO] Takeoff complete | StartState=S4_DETECT_DOLL | Height=70cm | ToF=84cm | Yaw=54.0°
+
+[TRANSITION] S4_DETECT_DOLL -> S4_APPROACH_M4 | Doll=snorlax -> target left Marker 4
+[FLY|STG4:S4_APPROACH_M4] S4 Shifting to LEFT Lane (0.0s/1.1s) | M4x0 => RC(LR:-22, FB:+0, UD:+18, YAW:+20)
+[FLY|STG4:S4_APPROACH_M4] S4 Shifting to LEFT Lane (0.4s/1.1s) | M4x0 => RC(LR:-22, FB:+0, UD:+18, YAW:+20)
+[FLY|STG4:S4_APPROACH_M4] S4 Shifting to LEFT Lane (0.7s/1.1s) | M4x0 => RC(LR:-22, FB:+0, UD:+18, YAW:+20)
+[FLY|STG4:S4_APPROACH_M4] S4 Shifting to LEFT Lane (1.1s/1.1s) | M4x0 => RC(LR:-22, FB:+0, UD:+18, YAW:+20)
+[FLY|STG4:S4_APPROACH_M4] S4 Seeking LEFT M4 (11/120) => RC(LR:+0, FB:+14, UD:+18, YAW:+20)
+[FLY|STG4:S4_APPROACH_M4] S4 Seeking LEFT M4 (22/120) => RC(LR:+0, FB:+14, UD:+18, YAW:+20)
+[FLY|STG4:S4_APPROACH_M4] S4 Seeking LEFT M4 (33/120) => RC(LR:+0, FB:+14, UD:+18, YAW:+20)
+[FLY|STG4:S4_APPROACH_M4] S4 Seeking LEFT M4 (44/120) => RC(LR:+0, FB:+14, UD:+18, YAW:+20)
+[FLY|STG4:S4_APPROACH_M4] S4 Seeking LEFT M4 (55/120) => RC(LR:+0, FB:+14, UD:+18, YAW:+20)
+[FLY|STG4:S4_APPROACH_M4] S4 Seeking LEFT M4 (66/120) => RC(LR:+0, FB:+14, UD:+18, YAW:+20)
+[FLY|STG4:S4_APPROACH_M4] S4 Seeking LEFT M4 (77/120) => RC(LR:+0, FB:+14, UD:+18, YAW:+20)
+
+[TRANSITION] S4_APPROACH_M4 -> MISSION_DONE | Manual [n]
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:snorlax (left) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[EMERGENCY] ESC 觸發同步急降...
+[Emergency Land Error] Command 'land' was unsuccessful for 4 tries. Latest response:	'error'
+==============================================================================
+[REC] 實驗記錄完成！共 1090 幀 (掉幀: 0, 時長: 47.0s)
+[REC] 資料夾: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2207_final_v4
+[REC] 影片檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2207_final_v4\run_final_v4_20261217_220752.mp4
+[REC] 遙測檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2207_final_v4\run_final_v4_20261217_220752.csv
+[REC] 終端機: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2207_final_v4\run_final_v4_20261217_220752_terminal.log
+[REC] 除錯檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-17-2207_final_v4\fix.md
+==============================================================================
