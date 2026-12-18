@@ -390,6 +390,7 @@ class MissionContext:
         self.s4_under_board_done = False
         self.s4_under_board_error: Optional[str] = None
         self.s4_under_board_move_cm = 0
+        self.s4_doll_manual_lock = False
         self.s4_vantage_reached_ts: Optional[float] = None
         self.s4_lane_locked = False
         self.s4_shift_start: Optional[float] = None
@@ -435,6 +436,7 @@ class MissionContext:
             self.s4_under_board_done = False
             self.s4_under_board_error = None
             self.s4_under_board_move_cm = 0
+            self.s4_doll_manual_lock = False
         elif new_state == S4_CLIMB_SCAN_M4:
             self.s4_vantage_reached_ts = None
             self.s4_lane_locked = False
@@ -486,6 +488,7 @@ class MissionContext:
         self.wall_route = self.preset_route if keep_preset_route else None
         self.stage4_doll = None
         self.land_side = None
+        self.s4_doll_manual_lock = False
 
         follower.reset()
         face_det.reset()
@@ -814,6 +817,7 @@ def handle_keyboard(drone, key, ctx: MissionContext, follower, aruco_pids, face_
         if target_st == S4_ROTATE_90:
             ctx.stage4_doll = None
             ctx.land_side = None
+            ctx.s4_doll_manual_lock = False
         curr_yaw = float(safe_get(drone.get_yaw, 0))
         ctx.start_yaw = curr_yaw
         ctx.wall_yaw = curr_yaw
@@ -826,6 +830,7 @@ def handle_keyboard(drone, key, ctx: MissionContext, follower, aruco_pids, face_
         else:
             ctx.stage4_doll = "snorlax"
             ctx.land_side = "left"
+            ctx.s4_doll_manual_lock = True
             print("[MANUAL] 手動鎖定第四段娃娃 = 卡比獸 (snorlax) -> 降落桌子左邊 (left Marker 4)")
     elif key == ord("p"):
         if state_to_stage(ctx.state) <= 2:
@@ -834,6 +839,7 @@ def handle_keyboard(drone, key, ctx: MissionContext, follower, aruco_pids, face_
         else:
             ctx.stage4_doll = "gingerbread"
             ctx.land_side = "right"
+            ctx.s4_doll_manual_lock = True
             print("[MANUAL] 手動鎖定第四段娃娃 = 薑餅人 (gingerbread) -> 降落桌子右邊 (right Marker 4)")
     elif key == ord("w"):
         ctx.manual_cmd_until = now + cfg.MANUAL_CMD_HOLD_S
@@ -1144,14 +1150,21 @@ def main():
             state_elapsed = now - ctx.state_enter_time
             active_auto = ctx.is_flying or ctx.dry_run
 
+            doll_dets, doll_votes, doll_winner, infer_ms = doll_det.get_state()
             # 只在過板並降高至 <=135cm（經氣壓防呆）後才對 Stage 1 娃娃送 YOLO 投票，徹底杜絕高空盯木牆誤判
+            # Stage 4 過板期間 (S4_UNDER_BOARD) 只要未手動鎖定且尚未收滿 3 票，就持續以 fast+close_up 辨識並即時保存娃娃
             need_yolo = (
                 (ctx.state == S1_DESCEND_SCAN_DOLL and ctx.wall_route is None and s1_safe_alt <= cfg.S1_DOLL_SCAN_START_ALT_CM)
-                or (ctx.state in (S4_UNDER_BOARD, S4_DETECT_DOLL) and ctx.stage4_doll is None)
+                or (ctx.state == S4_UNDER_BOARD and not ctx.s4_doll_manual_lock and doll_winner is None)
+                or (ctx.state == S4_DETECT_DOLL and ctx.stage4_doll is None)
             )
             if need_yolo:
-                doll_det.submit(display_frame)
-            doll_dets, doll_votes, doll_winner, infer_ms = doll_det.get_state()
+                is_s4_yolo = ctx.state in (S4_UNDER_BOARD, S4_DETECT_DOLL)
+                doll_det.submit(
+                    display_frame,
+                    close_up=is_s4_yolo,
+                    fast=(ctx.state == S4_UNDER_BOARD),
+                )
 
             if ctx.state in ARUCO_ACTIVE_STATES:
                 corners, ids, _ = aruco.detectMarkers(gray, aruco_dict, parameters=aruco_params)
@@ -1185,7 +1198,7 @@ def main():
             work_mask = None
             work_scale = 1.0
             faces = []
-            if need_yolo and doll_dets:
+            if (need_yolo or ctx.state == S4_UNDER_BOARD) and doll_dets:
                 AsyncDollDetector.draw(display_frame, doll_dets)
 
             # ==========================================================
@@ -1882,11 +1895,40 @@ def main():
 
             elif ctx.state == S4_UNDER_BOARD:
                 # §2.3 改用 SDK 定距 move_forward(int(對齊時 M3 距離 + 45))，背景執行並鎖 is_busy_cmd，確認完全離開板子才切下一狀態！
+                # 2137 實測：過板中距視窗 (F:919..945) 遠比過板後椅前近拍清晰；只要過板期間發現合法娃娃立刻存進 ctx.stage4_doll，
+                # 同時保留過板剩餘時間讓後續清晰影格補強投票（3 票鎖定或手動 [o]/[p] 即定案），過板完成就能 0 秒直接爬升！
                 lr_speed, fwd_speed, up_speed, yaw_cmd = 0, 0, 0, 0
-                if ctx.stage4_doll is None and doll_winner is not None:
-                    ctx.stage4_doll = doll_winner
-                    ctx.land_side = "left" if doll_winner == "snorlax" else "right"
-                    print(f"[YOLO] Stage 4 過板期間提早鎖定娃娃 = {ctx.stage4_doll} -> side={ctx.land_side}")
+                if not ctx.s4_doll_manual_lock:
+                    chosen_doll = None
+                    chosen_src = ""
+                    s_v = doll_votes.get("snorlax", 0)
+                    g_v = doll_votes.get("gingerbread", 0)
+                    if doll_winner is not None:
+                        chosen_doll = doll_winner
+                        chosen_src = f"3票確認 Votes={doll_votes}"
+                    elif doll_dets:
+                        top_det = doll_dets[0]
+                        if s_v > g_v:
+                            chosen_doll = "snorlax"
+                        elif g_v > s_v:
+                            chosen_doll = "gingerbread"
+                        else:
+                            chosen_doll = top_det.kind
+                        chosen_src = f"conf={top_det.conf:.2f} Votes={doll_votes}"
+                    elif s_v > g_v:
+                        chosen_doll = "snorlax"
+                        chosen_src = f"Votes={doll_votes}"
+                    elif g_v > s_v:
+                        chosen_doll = "gingerbread"
+                        chosen_src = f"Votes={doll_votes}"
+
+                    if chosen_doll is not None and chosen_doll != ctx.stage4_doll:
+                        ctx.stage4_doll = chosen_doll
+                        ctx.land_side = "left" if chosen_doll == "snorlax" else "right"
+                        print(
+                            f"[YOLO] Stage 4 過板期間偵測到娃娃直接保存 = {ctx.stage4_doll} "
+                            f"-> side={ctx.land_side} ({chosen_src})"
+                        )
 
                 if active_auto and not ctx.manual_hold and not ctx.s4_under_board_started and not ctx.is_busy_cmd:
                     base_dist = (
@@ -1945,8 +1987,8 @@ def main():
                     ctx.land_side = "left" if doll_winner == "snorlax" else "right"
                     print(f"\n[YOLO] 第四段鎖定娃娃 = {ctx.stage4_doll} -> 降落側 = {ctx.land_side} (Marker {cfg.ARUCO_ID_LAND})\n")
 
-                # 穩停於椅前辨識娃娃（不主動前衝撞椅），超過 2.5s 沒看到才極慢微調前進
-                fwd_speed = cfg.S4_SCAN_CREEP_RC if (2.5 <= state_elapsed <= 4.0) else 0
+                # 過板後已非常靠近娃娃椅，原位穩停辨識絕不再往前推（避免更近切框或撞椅）
+                fwd_speed = 0
 
                 status_text = (
                     f"S4 Detecting Doll ({state_elapsed:.1f}s) | Votes:{doll_votes} | "

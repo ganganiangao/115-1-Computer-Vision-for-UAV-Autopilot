@@ -98,6 +98,12 @@ YOLO_MAX_BOX_AREA_RATIO = 0.36  # 剔除面積 > 36% 的木牆/背景全畫面�
 YOLO_MAX_BOX_W_RATIO = 0.65     # 剔除寬度 > 65% 畫面的背景誤報框
 YOLO_MAX_BOX_H_RATIO = 0.70     # 剔除高度 > 70% 畫面的木板條誤報框
 YOLO_MIN_BOX_AREA_RATIO = 0.003 # 保留遠距/部分入鏡真娃娃（1820 F:641 真卡比獸為 0.01）
+# Stage 4 過板 / 椅前近拍專用放寬門檻（2137 實測 F:1020..1080 真卡比獸 conf=0.65~0.80 因 ar=0.37~0.49, h=0.64~0.94 被木牆門檻全砍）
+YOLO_S4_MAX_BOX_AREA_RATIO = 0.68  # 保留近距佔滿椅面的真娃娃，仍擋掉 >68% 全畫面異常框
+YOLO_S4_MAX_BOX_W_RATIO = 0.80     # 保留近距寬框真娃娃
+YOLO_S4_MAX_BOX_H_RATIO = 0.99     # 保留近距頂到底真娃娃（如 2137 F:1020 h=0.94）
+YOLO_S4_FAST_EVERY_N = 2           # S4_UNDER_BOARD 過板時無 ArUco/追線負擔，提高 YOLO 取樣率（原 6 -> 2）
+YOLO_S4_FAST_INTERVAL_S = 0.10     # S4_UNDER_BOARD 過板時縮短推論間隔（原 0.22s -> 0.10s），把握中距清晰視窗
 YOLO_EVERY_N_FRAMES = 6       # 每 6 幀才送 1 幀推論（11 FPS 推論下不吃滿 CPU）
 YOLO_MIN_INTERVAL_S = 0.22    # 兩次 YOLOv7 推論最小間隔 (s，最高 ~4.5 Hz)
 YOLO_CPU_THREADS = 4          # 保留 CPU 執行緒給 OpenCV 主迴圈與錄影執行緒
@@ -281,7 +287,7 @@ S4_LOW_HOLD_MIN_TOF = 46        # 穿洞前安全 ToF 下限 (cm，距 33cm 橫�
 S4_LOW_HOLD_MAX_TOF = 58        # 穿洞前安全 ToF 上限 (cm，距 72cm 板底留 14cm，v7 由 60->58 更貼近 53cm 正中央)
 
 S4_SCAN_HEIGHT_CM = 72          # 通過板子後先於 72cm 穩定懸停辨識椅上娃娃（2205/2209 實測 2.3~2.9s 即鎖定）
-S4_SCAN_CREEP_RC = 8            # 2.5s 內尚未看到娃娃才極慢微調前進（防撞椅子）
+S4_SCAN_CREEP_RC = 0            # 2137 實測過板後已非常靠近娃娃椅，懸停辨識絕不再往前推（原 8 改 0 防過近切框/撞椅）
 S4_DOLL_TIMEOUT_S = 7.5         # 辨識第四段娃娃超時保護 (s)
 
 S4_VANTAGE_HEIGHT_CM = 145      # 鎖定娃娃後快速垂直上升至此高度，一次同時看清楚左右兩個 Marker 4（見 racetrack-id4.mp4）

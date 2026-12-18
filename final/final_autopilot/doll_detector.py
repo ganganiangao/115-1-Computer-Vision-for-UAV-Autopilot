@@ -91,7 +91,10 @@ class AsyncDollDetector:
         self._busy = False
         self._submit_counter = 0
         self._last_submit_ts: float = 0.0
+        self._generation: int = 0
         self._pending_frame: Optional[np.ndarray] = None
+        self._pending_close_up: bool = False
+        self._pending_generation: int = 0
         self._latest_dets: List[DollDetection] = []
         self._latest_ts: float = 0.0
         self._last_infer_ms: float = 0.0
@@ -215,38 +218,54 @@ class AsyncDollDetector:
 
     def reset_votes(self) -> None:
         with self._lock:
+            self._generation += 1
+            self._pending_frame = None
+            self._pending_close_up = False
             self._votes = {"snorlax": 0, "gingerbread": 0}
             self._latest_dets = []
             self._latest_ts = 0.0
             self._last_vote_ts = 0.0
             self._submit_counter = 0
 
-    def submit(self, bgr_frame: np.ndarray, force: bool = False) -> bool:
+    def submit(
+        self,
+        bgr_frame: np.ndarray,
+        force: bool = False,
+        close_up: bool = False,
+        fast: bool = False,
+    ) -> bool:
         """跳幀節流送入最新 BGR 影像：
         - 未達 every_n_frames、未達 min_interval_s、或背景執行緒正在推論中時直接略過（0 拷貝、0 阻塞）。
+        - close_up=True（Stage 4 穿板/椅前近距）：放寬大框比例上限，保留近拍清晰娃娃框。
+        - fast=True（S4_UNDER_BOARD 過板期間無 ArUco/追線負擔）：使用較高取樣頻率把握中距視窗。
         回傳 True 代表本幀已排入推論，False 代表略過。
         """
         if not self.available or self._stop:
             return False
 
+        every_n = min(self.every_n_frames, cfg.YOLO_S4_FAST_EVERY_N) if fast else self.every_n_frames
+        min_interval = min(self.min_interval_s, cfg.YOLO_S4_FAST_INTERVAL_S) if fast else self.min_interval_s
+
         now = time.time()
         with self._lock:
             self._submit_counter += 1
             if not force:
-                due_frame = (self._submit_counter == 1) or (self._submit_counter % self.every_n_frames == 0)
-                due_time = (now - self._last_submit_ts) >= self.min_interval_s
+                due_frame = (self._submit_counter == 1) or (self._submit_counter % every_n == 0)
+                due_time = (now - self._last_submit_ts) >= min_interval
                 if self._busy or not (due_frame and due_time):
                     return False
             self._pending_frame = bgr_frame.copy()
+            self._pending_close_up = bool(close_up)
+            self._pending_generation = self._generation
             self._last_submit_ts = now
         self._event.set()
         return True
 
-    def infer_sync(self, frame_bgr: np.ndarray) -> Tuple[List[DollDetection], float]:
+    def infer_sync(self, frame_bgr: np.ndarray, close_up: bool = False) -> Tuple[List[DollDetection], float]:
         """同步單張推論（供離線測試 / check_env 使用）。"""
-        return self._infer_one(frame_bgr)
+        return self._infer_one(frame_bgr, close_up=close_up)
 
-    def _infer_one(self, frame_bgr: np.ndarray) -> Tuple[List[DollDetection], float]:
+    def _infer_one(self, frame_bgr: np.ndarray, close_up: bool = False) -> Tuple[List[DollDetection], float]:
         if (
             self._torch is None
             or self.model is None
@@ -307,11 +326,14 @@ class AsyncDollDetector:
                 area_ratio = (bw * bh) / frame_area
                 w_ratio = bw / float(fw)
                 h_ratio = bh / float(fh)
-                # 剔除佔滿畫面或整條木板的背景誤報框（防淺棕木牆被誤認成薑餅人）
+                # Stage 1 維持嚴格上限剔除木牆全畫面誤報；Stage 4 近距 (close_up=True) 放寬以保留椅前近拍真娃娃
+                max_area = cfg.YOLO_S4_MAX_BOX_AREA_RATIO if close_up else cfg.YOLO_MAX_BOX_AREA_RATIO
+                max_w = cfg.YOLO_S4_MAX_BOX_W_RATIO if close_up else cfg.YOLO_MAX_BOX_W_RATIO
+                max_h = cfg.YOLO_S4_MAX_BOX_H_RATIO if close_up else cfg.YOLO_MAX_BOX_H_RATIO
                 if (
-                    area_ratio > cfg.YOLO_MAX_BOX_AREA_RATIO
-                    or w_ratio > cfg.YOLO_MAX_BOX_W_RATIO
-                    or h_ratio > cfg.YOLO_MAX_BOX_H_RATIO
+                    area_ratio > max_area
+                    or w_ratio > max_w
+                    or h_ratio > max_h
                     or area_ratio < cfg.YOLO_MIN_BOX_AREA_RATIO
                 ):
                     continue
@@ -333,25 +355,28 @@ class AsyncDollDetector:
             self._event.clear()
             with self._lock:
                 frame = self._pending_frame
+                close_up = self._pending_close_up
+                gen = self._pending_generation
                 self._pending_frame = None
                 if frame is not None:
                     self._busy = True
             if frame is None:
                 continue
             try:
-                dets, infer_ms = self._infer_one(frame)
+                dets, infer_ms = self._infer_one(frame, close_up=close_up)
                 now = time.time()
                 with self._lock:
-                    self._latest_dets = dets
-                    self._latest_ts = now
-                    self._last_infer_ms = infer_ms
-                    self._infer_count += 1
-                    if dets:
-                        top = dets[0]
-                        self._votes[top.kind] = self._votes.get(top.kind, 0) + 1
-                        other = "gingerbread" if top.kind == "snorlax" else "snorlax"
-                        self._votes[other] = max(0, self._votes.get(other, 0) - 1)
-                        self._last_vote_ts = now
+                    if gen == self._generation:
+                        self._latest_dets = dets
+                        self._latest_ts = now
+                        self._last_infer_ms = infer_ms
+                        self._infer_count += 1
+                        if dets:
+                            top = dets[0]
+                            self._votes[top.kind] = self._votes.get(top.kind, 0) + 1
+                            other = "gingerbread" if top.kind == "snorlax" else "snorlax"
+                            self._votes[other] = max(0, self._votes.get(other, 0) - 1)
+                            self._last_vote_ts = now
             except Exception as e:
                 print(f"[YOLO][WARN] 推論異常: {e}")
             finally:
