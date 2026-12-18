@@ -122,10 +122,13 @@ S1_CLIMB_RC = 35              # 快速爬升越過 175cm 板子
 S1_BOARD_CLEAR_HEIGHT_CM = 210  # 實測板子高 175cm + 升 60cm 概念 -> 目標 210cm（高出板頂 ~35cm）
 S1_CLIMB_MAX_S = 5.5          # 爬升超時保護 (s)
 
-S1_CROSS_RC = 26              # 飛越板子上方的向前速度
-S1_CROSS_MIN_S = 1.6          # 至少前進此秒數確保已越過板子前緣
-S1_CROSS_MAX_S = 8.0          # 飛越板子超時保護 (s，由 4.2->8.0，且逾時改為懸停、不可直接下降撞板頂！)
-S1_BOARD_DIP_TOF_CM = 95      # ToF 低於此值判定正處 175cm 白板正上方
+S1_CROSS_RC = 28              # 飛越板子上方的向前速度（v7 由 26->28，約 36cm/s）
+S1_CROSS_MIN_S = 3.2          # 至少前進此秒數確保已真正越過 123~140cm 遠的白板（1843 實測 1.6s 僅飛 ~50cm！）
+S1_CROSS_DIP_MIN_S = 1.5      # 過板前 1.5s 內忽略 ToF 驟降雜訊（防 1843 F:432 t=0.6s 誤觸發）
+S1_CROSS_DIP_CONFIRM_FRAMES = 2  # 需連續 2 幀 ToF < S1_BOARD_DIP_TOF_CM 才視為正處白板上方
+S1_CROSS_POST_CLEAR_S = 0.7   # ToF 回升後額外再前飛 0.7s (~25cm)，確保機尾完全離開白板後緣再下降
+S1_CROSS_MAX_S = 8.0          # 飛越板子超時保護 (s，逾時改為懸停、不可直接下降撞板頂！)
+S1_BOARD_DIP_TOF_CM = 70      # 210cm 飛越 175cm 白板時 ToF 約 25~55cm（v7 由 95->70 避免 89cm 雜訊誤觸發）
 S1_BOARD_CLEAR_TOF_CM = 145   # 過板後 ToF 回升超過此值代表已飛過白板後方
 S1_MARKER1_CAPTURE_DIST_CM = 225.0
 S1_DESCEND_BARO_DIFF_CM = 50  # 下降掃描時若 height - tof >= 50cm（ToF 誤掃板頂 29cm），改用氣壓計高度 height_cm
@@ -135,7 +138,8 @@ S1_DOLL_SCAN_ALT_CM = 68      # 首選掃描高度 (ToF)，同時覆蓋 chair:55
 S1_DOLL_SCAN_LOW_ALT_CM = 50  # 若在 68cm 掃描 2.2s 未見娃娃（可能坐地上 15cm），自動再降至 50cm 掃描
 S1_DOLL_SCAN_START_ALT_CM = 135  # 高度降至 <= 135cm 後才開始 YOLOv7 投票，避免高空盯木牆
 S1_DOLL_SCAN_DIST_CM = 145.0  # 掃描娃娃時與 Marker 1 維持的理想距離 (cm，讓 ±56cm 視野涵蓋地上娃娃)
-S1_DOLL_SCAN_MAX_S = 11.0     # 娃娃掃描超時 (s)，超時後懸停等待或按 [o]/[p] 手動指定
+S1_DOLL_SCAN_ACTIVE_TIMEOUT_S = 11.0  # v7: 真正降到 <=135cm 開始 YOLO 掃描後才倒數 11s（避免 1843 在 200cm 高空就超時鎖死！）
+S1_DOLL_SCAN_MAX_S = 22.0     # 娃娃掃描含下降階段之總安全超時 (s)，超時後懸停等待或按 [o]/[p] 手動指定
 S1_DOLL_SCAN_WAIT_S = 1.2     # （相容 v1）
 S1_DOLL_SCAN_Y_OFFSET_CM = -16.0  # （相容 v1）
 S1_SEARCH_M1_DESCEND_HEIGHT_CM = 90  # Marker 1 實測離地 90cm
@@ -153,7 +157,7 @@ MIN_BLOB_AREA_WORK = 80
 LOOKAHEAD = 22
 MATCH_OFFSETS = (-36, -20, -10, 0, 10, 20, 36)
 MAX_SHIFT = 48
-MAX_OFFSET = 95
+MAX_OFFSET = 125              # v7: 95->125 擴大中心偏移容許半徑，避免黑線在畫面上下緣就丟失鎖定 (1843 F:3409/3601)
 MATCH_ERR_MAX = 26.0
 FALLBACK_ANGLE_DEG = 75.0
 SHARP_CORNER_LOST_FRAMES = 6
@@ -174,18 +178,19 @@ CROSS_DEADBAND = 4.0
 CORRECTION_LIMIT = 14         # 原 11 -> 14
 MAX_TOTAL_RC = 30             # 原 26 -> 30
 
-# 線寬感知距離保護（v5 調寬容忍範圍避免 8->10px 單像素量化或轉角加粗就誤後退，見 2202 351f FB<0）
+# 線寬感知距離保護（v7 收嚴至 1.30/1.50 並開放 TRACE SLOW 與 LOST 自動退離，徹底根除 1843 一路貼牆到 Z=37cm！）
 LINE_WIDTH_DEFAULT_PX = 10.0
 LINE_WIDTH_MIN_REF_PX = 9.5   # 參考線寬下限，防對齊稍遠時 ref=8.0px 導致轉角 10px 誤判過近
-LINE_WIDTH_NEAR_RATIO = 1.55  # 原 1.25 -> 1.55（僅於真正靠近牆 <60cm 才微退）
-LINE_WIDTH_VERY_NEAR = 1.85   # 原 1.42 -> 1.85（<50cm 緊急拉開）
+LINE_WIDTH_NEAR_RATIO = 1.30  # v7: 1.55->1.30（離牆 <73cm 即溫和微退，防止越飛越貼牆）
+LINE_WIDTH_VERY_NEAR = 1.50   # v7: 1.85->1.50（離牆 <63cm 立即拉開距離）
+LINE_WIDTH_LOST_BACK_RATIO = 1.32  # v7: 若在貼牆狀態下 LOST RECOVER，自動附加 FB=-10 拉開視野
 LINE_WIDTH_FAR_RATIO = 0.72
 FB_NEAR_RC = -8
 FB_VERY_NEAR_RC = -12
 FB_FAR_RC = 8
 
-# 骨架剪枝與三岔口判別（徹底剪除 25~32px 尖角實心黑三角突刺，適用 > 與 < 兩側路線）
-SPUR_LENGTH = 38              # 原 24 -> 38
+# 骨架剪枝與三岔口判別（徹底剪除 25~44px 尖角實心黑三角突刺，適用 > 與 < 兩側路線）
+SPUR_LENGTH = 44              # v7: 38->44，剪除貼牆加粗後的 > / < 尖角毛刺
 MIN_BORDER_SPUR = 10
 MIN_FORK_ARM_LEN = 40.0       # 原 26 -> 40
 BORDER_MARGIN_PX = 4
@@ -193,6 +198,7 @@ ARM_PROBE = 28
 FORK_DISTANCE = 36
 FORK_FRAMES = 2
 FORK_TOLERANCE = 23.0         # 清晰區分 -128° / -90° / -50° 三個分支角
+UNKNOWN_FORK_BYPASS_FRAMES = 12  # v7: 假岔口/尖角毛刺停頓超過 12 幀 (~0.4s) 即依有序線段角帶直接切往合法出射臂
 
 # Anti-Reverse Guard（阻斷直線段 180° 倒飛，同時放行 150° 尖角）
 ANTI_REVERSE_DOT = -0.94      # cos(160°) = -0.94；150° 尖角 cos=-0.866 不受影響
@@ -272,7 +278,7 @@ S4_UNDER_BOARD_EXTRA_CM = 45.0  # v6 SDK 定距穿板：move_forward(int(對齊�
 S4_UNDER_BOARD_MIN_MOVE_CM = 110  # 穿板定距下限 (cm)
 S4_UNDER_BOARD_MAX_MOVE_CM = 190  # 穿板定距上限 (cm，避免衝過頭撞娃娃椅)
 S4_LOW_HOLD_MIN_TOF = 46        # 穿洞前安全 ToF 下限 (cm，距 33cm 橫桿留 13cm)
-S4_LOW_HOLD_MAX_TOF = 60        # 穿洞前安全 ToF 上限 (cm，距 72cm 板底留 12cm，由 64->60)
+S4_LOW_HOLD_MAX_TOF = 58        # 穿洞前安全 ToF 上限 (cm，距 72cm 板底留 14cm，v7 由 60->58 更貼近 53cm 正中央)
 
 S4_SCAN_HEIGHT_CM = 72          # 通過板子後先於 72cm 穩定懸停辨識椅上娃娃（2205/2209 實測 2.3~2.9s 即鎖定）
 S4_SCAN_CREEP_RC = 8            # 2.5s 內尚未看到娃娃才極慢微調前進（防撞椅子）
@@ -287,8 +293,15 @@ S4_VANTAGE_MAX_S = 5.5          # 快速上升掃描雙 ID4 總超時保護 (s)
 S4_CRUISE_HEIGHT_CM = 135       # 對齊 Marker 4 巡航高度（Marker 4 範圍 90~165cm，135cm 兼顧安全飛越 95cm 桌子）
 S4_SIDE_SHIFT_RC = 22           # 若 145cm 仍未同時看到兩個 Marker 4，純左右橫移切道（嚴禁轉向）
 S4_SIDE_SHIFT_TIME_S = 1.1      # 切道時間 (s，期間若看到 2 個 ID4 立刻中止盲移鎖定目標)
-S4_APPROACH_FWD_RC = 14         # 尚未鎖定 Marker 4 時穩定前進尋找速度（避免 2113 只走 0.65s 就原地卡 14s）
-S4_APPROACH_SEEK_MAX_FRAMES = 120  # 切道後找不到 Marker 4 時最多持續溫和前探幀數 (~4.0s)
+S4_APPROACH_FWD_RC = 12         # 尚未看過近距 Marker 4 時溫和前進尋找速度
+S4_APPROACH_SEEK_MAX_FRAMES = 75  # 切道後找不到 Marker 4 時最多溫和前探幀數 (~2.5s，原 120)
+S4_Y_PID_MIN_RC = 14            # v7: 提高垂直最小起跳速度 (12->14)，徹底解決 1843 F:4920..4957 UD=-12 卡在 H=160 降不下來的死區問題
+S4_APPROACH_NEAR_DIST_CM = 110.0  # v7: 距離 <= 110cm 時限制前進速度 <= 14，避免高速衝近導致 M4 切框
+S4_APPROACH_SLOW_DIST_CM = 80.0   # v7: 距離 <= 80cm 時限制前進速度 <= 10，防煞車抬頭讓 M4 掉出底框
+S4_APPROACH_XY_GATE_X_CM = 12.0   # v7: 水平偏移 > 12cm 時近距暫停前進先拉正
+S4_APPROACH_XY_GATE_Y_CM = 10.0   # v7: 垂直偏移 > 10cm 時近距暫停前進先拉正（防 1843 F:4958 切底框！）
+S4_LOST_NO_FWD_DIST_CM = 115.0    # v7 關鍵安全：曾於 <=115cm 看到 M4 後若失鎖，嚴禁 FB>0 往前盲衝撞板！
+S4_LOST_BACKOFF_DIST_CM = 85.0    # v7 關鍵安全：曾於 <=85cm 失鎖 M4，主動微退 FB=-12 並沿 last_y/x 尋回（最多 25 幀，之後懸停）
 
 # ==========================================
 # 迴圈與介面常數

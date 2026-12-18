@@ -238,9 +238,9 @@ def skeleton_edges(mask: np.ndarray):
         return edges, arms
 
     # 預先計算距離場，用以辨識並剔除寬度遠小於主黑線膠帶的牆面木板/櫃門細縫，
-    # 同時只統計合理膠帶寬度區間 (1.5 < d <= 8.5)，防止高空天花板/櫃頂大片暗影 (d=11~12px) 拉爆門檻把黑膠帶整棵刪掉！
+    # 同時只統計合理膠帶寬度區間 (1.5 < d <= 12.0)，兼顧貼牆時較粗膠帶並防止高空天花板/櫃頂大片暗影拉爆門檻！
     dist_map = cv2.distanceTransform(mask, cv2.DIST_L2, 5)
-    tape_vals = dist_map[(dist_map > 1.5) & (dist_map <= 8.5)]
+    tape_vals = dist_map[(dist_map > 1.5) & (dist_map <= 12.0)]
     ref_half_w = float(np.percentile(tape_vals, 85)) if len(tape_vals) >= 12 else 0.0
     seam_half_w_thresh = min(2.45, max(2.1, 0.42 * ref_half_w)) if ref_half_w >= 4.2 else 0.0
 
@@ -298,7 +298,8 @@ def skeleton_edges(mask: np.ndarray):
                 med_y = float(np.median(mid_pts[:, 1]))
                 if seam_half_w_thresh > 0.0 and med_hw < seam_half_w_thresh:
                     continue
-                if med_hw > 10.5 or (med_y <= 14.0 and med_hw > 6.5):
+                # v7: 放寬大片暗影半寬門檻 (10.5->22.0px，頂部暗帶仍限 10.5px)，避免貼牆時寬 20~35px 的真黑膠帶被誤刪成 Trk=0 (見 1843 F:2350/3409/3601)
+                if med_hw > 22.0 or (med_y <= 22.0 and med_hw > 10.5):
                     continue
             key = len(edges) // 2 + 1
             edges[key], edges[-key] = line, line[::-1]
@@ -778,6 +779,8 @@ class AstraLineFollower:
         self.locked_fork = None
         self.fork_hits = 0
         self.lost_frames = 0
+        self.unknown_fork_frames = 0
+        self.bypass_blocked_until_frames = 0
         self.last_anchor_err = np.array([0.0, 0.0])
         self.seg_idx = 0
         self.next_seg_hits = 0
@@ -831,7 +834,43 @@ class AstraLineFollower:
         self.fork_hits = 0
         self.pid.reset()
 
-    def check_fork(self, track: Track, index: int):
+    def _select_unknown_fork_bypass(
+        self,
+        tracks: List[Track],
+        joint: Optional[np.ndarray],
+        allowed_bands: Optional[List[Tuple[float, float]]],
+        route: Optional[str],
+    ) -> Optional[Tuple[Track, int]]:
+        """v7: 在假岔口（如 > 尖角或頂點小毛刺）停頓過久時，依有序線段角帶直接接上合法出射臂。"""
+        if not tracks or joint is None or not allowed_bands:
+            return None
+        segs = ROUTE_SEGMENTS.get(route or "")
+        next_band = segs[self.seg_idx + 1][1] if (segs and self.seg_idx + 1 < len(segs)) else None
+        best, best_score = None, float("inf")
+        for tr in tracks:
+            path = tr.points
+            if len(path) < cfg.LOOKAHEAD:
+                continue
+            d_joint = np.linalg.norm(path - joint, axis=1)
+            idx = int(d_joint.argmin())
+            dist_j = float(d_joint[idx])
+            if dist_j > 30.0 or len(path) - 1 - idx < 12:
+                continue
+            tan = local_tangent(path, idx, step=14)
+            if tan is None:
+                continue
+            deg = float(math.degrees(math.atan2(float(tan[1]), float(tan[0]))))
+            if not any(_angle_in_band(deg, b) for b in allowed_bands):
+                continue
+            # 優先選擇能推進至下一段的出射臂（例如尖角/頂點轉折）
+            nxt_bonus = -18.0 if (next_band is not None and _angle_in_band(deg, next_band)) else 0.0
+            len_bonus = -min(30.0, float(len(path) - idx) * 0.15)
+            score = dist_j + nxt_bonus + len_bonus
+            if score < best_score:
+                best, best_score = (tr, idx), score
+        return best
+
+    def check_fork(self, track: Track, index: int, allow_blocked_start: bool = False):
         path = track.points
         if self.locked_fork is not None:
             matches = [(i, name) for i, name in track.forks if name == self.locked_fork]
@@ -849,7 +888,7 @@ class AstraLineFollower:
         if track.blocked_end and len(path) - 1 - index <= cfg.FORK_DISTANCE:
             self.fork_hits = 0
             return False, "UNKNOWN FORK - HOVER", path[-1]
-        if track.blocked_start and index <= cfg.LOOKAHEAD:
+        if track.blocked_start and not allow_blocked_start and index <= cfg.LOOKAHEAD:
             self.fork_hits = 0
             return False, "UNKNOWN FORK - HOVER", path[0]
 
@@ -901,15 +940,16 @@ class AstraLineFollower:
                 allowed_bands=allowed_bands,
             )
             if match is None:
+                eff_max_off = cfg.MAX_OFFSET + (35.0 if self.lost_frames >= 12 else 0.0)
                 match = fallback_match_by_heading(
                     tracks, self.last_anchor, self.last_tangent, center,
-                    max_offset=cfg.MAX_OFFSET, allow_sharp_turn=False,
+                    max_offset=eff_max_off, allow_sharp_turn=False,
                     allowed_bands=allowed_bands,
                 )
                 if match is None and self.lost_frames >= cfg.SHARP_CORNER_LOST_FRAMES:
                     match = fallback_match_by_heading(
                         tracks, self.last_anchor, self.last_tangent, center,
-                        max_offset=cfg.MAX_OFFSET, allow_sharp_turn=True,
+                        max_offset=eff_max_off, allow_sharp_turn=True,
                         allowed_bands=allowed_bands,
                     )
                 if match is not None:
@@ -917,6 +957,7 @@ class AstraLineFollower:
                     self.pid.reset()
             if match is None:
                 self.interrupt()
+                self.unknown_fork_frames = 0
                 self.lost_frames += 1
                 if self.lost_frames <= cfg.LOST_LINE_RECOVER_FRAMES:
                     if float(np.linalg.norm(self.last_anchor_err)) > 8.0:
@@ -934,16 +975,38 @@ class AstraLineFollower:
             track, index = match
 
         self.lost_frames = 0
+        if self.bypass_blocked_until_frames > 0:
+            self.bypass_blocked_until_frames -= 1
         path = track.points
         self.last_anchor = path[index].copy()
         self.last_anchor_err = path[index] - center
 
-        allowed, label, joint = self.check_fork(track, index)
+        allowed, label, joint = self.check_fork(
+            track, index, allow_blocked_start=(self.bypass_blocked_until_frames > 0)
+        )
         if not allowed:
-            # 重要：在 UNKNOWN FORK / CHECK 停頓期間不覆寫 self.previous 與 last_tangent，
-            # 避免毛刺或短突刺污染方向記憶造成倒飛
-            self.pid.reset()
-            return Plan(label, path=path, anchor=path[index], junction=joint), False
+            if "UNKNOWN FORK" in label:
+                self.unknown_fork_frames += 1
+                if self.unknown_fork_frames >= cfg.UNKNOWN_FORK_BYPASS_FRAMES:
+                    bypass = self._select_unknown_fork_bypass(tracks, joint, allowed_bands, route)
+                    if bypass is not None:
+                        track, index = bypass
+                        path = track.points
+                        self.last_anchor = path[index].copy()
+                        self.last_anchor_err = path[index] - center
+                        self.unknown_fork_frames = 0
+                        self.bypass_blocked_until_frames = 24
+                        self.pid.reset()
+                        allowed, label, joint = True, "FORK BYPASS", None
+            else:
+                self.unknown_fork_frames = 0
+            if not allowed:
+                # 重要：在 UNKNOWN FORK / CHECK 停頓期間不覆寫 self.previous 與 last_tangent，
+                # 避免毛刺或短突刺污染方向記憶造成倒飛
+                self.pid.reset()
+                return Plan(label, path=path, anchor=path[index], junction=joint), False
+        else:
+            self.unknown_fork_frames = 0
 
         tan = local_tangent(path, index, step=14)
         self._advance_segment(route, tan, fork_label=label if joint is not None else "")

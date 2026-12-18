@@ -1,0 +1,1 @@
+frame_idx,elapsed_s,mode,stage,state,status,wall_route,stage4_doll,face_dist_cm,doll_top,doll_conf,tracks_n,ids_seen,lr,fb,ud,yaw,height_cm,tof_cm,curr_yaw,wall_yaw,cross_err,corr,anchor_x,anchor_y,offset_px,locked_fork,line_w,ref_line_w,thresh,morph,cruise_spd,slow_spd,offset_tol,aruco_pad_pct,key,rc_src,sent_lr,sent_fb,sent_ud,sent_yaw
