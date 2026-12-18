@@ -172,6 +172,19 @@ SHARP_CORNER_LOST_FRAMES = 6
 CENTER_ONLY_OFFSET = 70
 SLOW_OFFSET_THRESH = 36
 
+# v8 單向不倒退追線與防死區/高空頂棚脫困參數（根據 2026-12-18-2202_final_v7 實飛分析）
+V8_CENTER_ONLY_OFFSET = 100   # 70->100：避免在 72~94px 偏移時過早停步進 CENTER 卡死 (2202 F:1720/2720)
+V8_CORRECTION_LIMIT = 18      # 14->18：強化大偏移法向拉回力道，解決 Seg7 漂移拉不回問題
+V8_CROSS_MIN_RC = 14          # 單軸法向死區補償下限：|Cross|>=18px 且 PID 同向時至少送 ±14，突破 Tello 單軸死區
+V8_CENTER_STEER_MAX = 18.0    # CENTER 模式最大修正速度（原 13.0 對下降軸太弱，F:2720 UD=-13 卡住 4s）
+V8_CENTER_STEER_MIN = 15.0    # CENTER 模式最小修正速度（原 10.0）
+V8_CEILING_ALT_CM = 198       # Tello 實測高度上限約 ToF 207~212cm；達 >=198cm 仍想爬斜線時改強制橫移脫困
+V8_CEILING_LATERAL_RC = 16    # 觸頂棚時維持橫向推進速度（讓 Seg5 順滑切進 PEAK->DOWN 絕不卡死 20s）
+V8_S1_BOARD_CLEAR_HEIGHT_CM = 202  # 210->202cm（仍高出 175cm 板頂 27cm，免在 207cm 頂棚乾等 5.5s 超時）
+V8_S4_M3_TIMEOUT_S = 8.5      # M3 搜尋超時略放寬，配合看到 ID4 主動後退尋回板前 M3
+V8_S4_M3_BACKOFF_RC = -14     # 搜尋 M3 時若已看到後方 ID4，代表過近/過右看穿板子 B，改溫和後退拉寬視野
+V8_S4_DESCEND_MIN_RC = 15     # 2159 F:770..820 UD=-13 在 ToF=64cm 拖 2s，提至 15 俐落落入 [46..58] 洞口窗
+
 # 提速後的強阻尼法向 PID（改善 215114 垂直下降 30 秒龜速問題，同時維持零震盪）
 CRUISE_RC = 24                # 原 18 -> 24（期末計時提速）
 SLOW_RC = 18                  # 原 13 -> 18（彎道/岔路流暢不卡死）

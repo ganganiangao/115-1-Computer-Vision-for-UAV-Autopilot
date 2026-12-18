@@ -70,7 +70,13 @@ class CrossTrackPID:
         self.integral = 0.0
         self.rate = 0.0
 
-    def update(self, error: float, normal: np.ndarray, now: float) -> float:
+    def update(
+        self,
+        error: float,
+        normal: np.ndarray,
+        now: float,
+        correction_limit: float = cfg.CORRECTION_LIMIT,
+    ) -> float:
         kp, ki, kd = self.gains
         if self.last_time is not None:
             dt = now - self.last_time
@@ -85,7 +91,7 @@ class CrossTrackPID:
                         max_int = 4.0 / max(ki, 1e-4)
                         candidate = float(np.clip(self.integral + error * dt, -max_int, max_int))
                         cand_out = kp * error + ki * candidate + kd * self.rate
-                        if abs(cand_out) <= cfg.CORRECTION_LIMIT or cand_out * error < 0:
+                        if abs(cand_out) <= correction_limit or cand_out * error < 0:
                             self.integral = candidate
                     else:
                         self.integral *= 0.85
@@ -97,7 +103,7 @@ class CrossTrackPID:
             p_err = math.copysign(abs(error) - cfg.CROSS_DEADBAND, error)
 
         output = kp * p_err + ki * self.integral + kd * self.rate
-        return float(np.clip(output, -cfg.CORRECTION_LIMIT, cfg.CORRECTION_LIMIT))
+        return float(np.clip(output, -correction_limit, correction_limit))
 
 
 def get_fork_arms_for_route(route: str) -> Dict[str, Tuple[float, float, float]]:
@@ -519,7 +525,7 @@ ROUTE_SEGMENTS = {
         ("S2_LEFT", (160.0, -160.0)),
         ("S3_UP_LEFT_1", (-162.0, -105.0)),
         ("S4_RIGHT", (-30.0, 30.0)),
-        ("S5_UP_LEFT_2", (-166.0, -110.0)),
+        ("S5_UP_LEFT_2", (-169.0, -108.0)),
         ("S6_DOWN", (65.0, 115.0)),
         ("S7_LEFT_END", (155.0, -155.0)),
     ],
@@ -527,10 +533,34 @@ ROUTE_SEGMENTS = {
         ("S1_UP", (-115.0, -65.0)),
         ("S2_LEFT", (160.0, -160.0)),
         ("S3_UP_TRUNK", (-115.0, -65.0)),
-        ("S4_DOWN_LEFT_1", (110.0, 166.0)),
+        ("S4_DOWN_LEFT_1", (108.0, 169.0)),
         ("S5_RIGHT", (-30.0, 30.0)),
         ("S6_DOWN_LEFT_2", (105.0, 162.0)),
         ("S7_LEFT_END", (155.0, -155.0)),
+    ],
+}
+
+# v8 單向不倒退符號表（影像座標：x+=右=LR+，y+=下=UD-）：
+# -1 表示 <=0（禁止往正方向倒退），+1 表示 >=0（禁止往負方向倒退），0 表示該軸為垂直於前進方向的法向修正軸不設限。
+# 幾何上：任一斜線（如 UP-LEFT）無論機身偏左下或偏右上，僅靠 {左, 上} 即可收斂回線並單向前進，絕無需往右或往下倒退！
+SEGMENT_NO_BACKTRACK = {
+    "gingerbread": [
+        (0, -1),    # S1_UP:         禁往下 (vy<=0 / UD>=0)
+        (-1, 0),    # S2_LEFT:       禁往右 (vx<=0 / LR<=0)
+        (-1, -1),   # S3_UP_LEFT_1:  禁往右、禁往下
+        (1, 0),     # S4_RIGHT:      禁往左 (vx>=0 / LR>=0)
+        (-1, -1),   # S5_UP_LEFT_2:  禁往右、禁往下
+        (0, 1),     # S6_DOWN:       禁往上 (vy>=0 / UD<=0)
+        (-1, 0),    # S7_LEFT_END:   禁往右 (vx<=0 / LR<=0)
+    ],
+    "snorlax": [
+        (0, -1),    # S1_UP:         禁往下
+        (-1, 0),    # S2_LEFT:       禁往右
+        (0, -1),    # S3_UP_TRUNK:   禁往下
+        (-1, 1),    # S4_DOWN_LEFT_1:禁往右、禁往上
+        (1, 0),     # S5_RIGHT:      禁往左
+        (-1, 1),    # S6_DOWN_LEFT_2:禁往右、禁往上
+        (-1, 0),    # S7_LEFT_END:   禁往右
     ],
 }
 
@@ -575,6 +605,83 @@ def _tan_matches_bands(path: np.ndarray, idx: int, bands: Optional[List[Tuple[fl
     return False
 
 
+def _band_mask_deg(degs: np.ndarray, bands: List[Tuple[float, float]]) -> np.ndarray:
+    ok = np.zeros(len(degs), dtype=bool)
+    for lo, hi in bands:
+        if lo <= hi:
+            ok |= (degs >= lo) & (degs <= hi)
+        else:
+            ok |= (degs >= lo) | (degs <= hi)
+    return ok
+
+
+def _closest_valid_point_idx(
+    path: np.ndarray,
+    center: np.ndarray,
+    lo: int,
+    hi: int,
+    max_offset: float,
+    allowed_bands: Optional[List[Tuple[float, float]]] = None,
+    last_tangent: Optional[np.ndarray] = None,
+    min_remaining: int = 0,
+    check_straight_reverse: bool = False,
+) -> Optional[Tuple[int, float]]:
+    """在 path[lo:hi] 內先依允許角帶篩選合法點，再取距 center 最近者。
+    解決 > / < 尖角同一條折線同時含前段與後段時，全域 argmin 落回前段而被整條丟棄成 LOST 的問題 (2202 F:1400..1600)。
+    """
+    n = len(path)
+    hi_eff = min(n, hi)
+    if min_remaining > 0:
+        hi_eff = min(hi_eff, n - min_remaining)
+    lo_eff = max(0, lo)
+    if lo_eff >= hi_eff:
+        return None
+
+    idxs = np.arange(lo_eff, hi_eff, dtype=np.int32)
+    dists = np.linalg.norm(path[idxs] - center, axis=1)
+    in_range = dists <= max_offset
+    if not np.any(in_range):
+        return None
+
+    cand_idxs = idxs[in_range]
+    cand_dists = dists[in_range]
+
+    if allowed_bands:
+        step = 14
+        i1 = np.minimum(n - 1, cand_idxs + step)
+        i0 = np.maximum(0, i1 - step)
+        d1 = path[i1] - path[i0]
+        n1 = np.linalg.norm(d1, axis=1)
+        deg1 = np.degrees(np.arctan2(d1[:, 1], d1[:, 0]))
+        ok1 = (n1 >= 1e-4) & _band_mask_deg(deg1, allowed_bands)
+
+        # 優先選取「當前點切線 ok1 即符合允許角帶」的點（防 > / < 尖角前段腳因 14px 前瞻踩到後段而被誤選，見 2202 F:1600）；
+        # 僅在整個搜尋範圍內都找不到 ok1 時，才退而採納前瞻 ok2 以順利接彎。
+        if np.any(ok1):
+            valid = ok1
+        else:
+            f_idx = np.minimum(n - 1, cand_idxs + step)
+            fi1 = np.minimum(n - 1, f_idx + step)
+            fi0 = np.maximum(0, fi1 - step)
+            d2 = path[fi1] - path[fi0]
+            n2 = np.linalg.norm(d2, axis=1)
+            deg2 = np.degrees(np.arctan2(d2[:, 1], d2[:, 0]))
+            ok2 = (n2 >= 1e-4) & _band_mask_deg(deg2, allowed_bands)
+            if not np.any(ok2):
+                return None
+            valid = ok2
+        cand_idxs = cand_idxs[valid]
+        cand_dists = cand_dists[valid]
+
+    order = np.argsort(cand_dists)
+    for pos in order:
+        k = int(cand_idxs[pos])
+        if check_straight_reverse and _is_straight_reverse(path, k, last_tangent):
+            continue
+        return k, float(cand_dists[pos])
+    return None
+
+
 def match_path(
     tracks: List[Track],
     previous: np.ndarray,
@@ -582,10 +689,12 @@ def match_path(
     last_tangent: Optional[np.ndarray] = None,
     max_offset: float = cfg.MAX_OFFSET,
     allowed_bands: Optional[List[Tuple[float, float]]] = None,
+    no_backtrack: bool = False,
 ):
-    """第一層：比對上一幀錨點前後的線形，並帶 Anti-Reverse Guard 與有序線段方向閘門。"""
+    """第一層：比對上一幀錨點前後的線形，並帶 Anti-Reverse Guard、有序線段逐點篩選與單向不倒退視窗。"""
     best, best_cost = None, float("inf")
     old_anchor = previous[len(previous) // 2]
+    back_win = 12 if no_backtrack else cfg.MAX_SHIFT
     for track in tracks:
         path = track.points
         indices = np.flatnonzero(np.linalg.norm(path - old_anchor, axis=1) <= cfg.MAX_SHIFT)
@@ -599,14 +708,18 @@ def match_path(
         if error[j] > cfg.MATCH_ERR_MAX or cost[j] >= best_cost:
             continue
         i = int(indices[j])
-        lo, hi = max(0, i - cfg.MAX_SHIFT), i + 2 * cfg.LOOKAHEAD + 1
-        distances = np.linalg.norm(path[lo:hi] - center, axis=1)
-        idx = lo + int(distances.argmin())
-        if _is_straight_reverse(path, idx, last_tangent):
+        lo, hi = max(0, i - back_win), i + 2 * cfg.LOOKAHEAD + 1
+        pick = _closest_valid_point_idx(
+            path, center, lo, hi,
+            max_offset=max_offset + (35.0 if lo == 0 else 0.0),
+            allowed_bands=allowed_bands,
+            last_tangent=last_tangent,
+            check_straight_reverse=True,
+        )
+        if pick is None:
             continue
-        if not _tan_matches_bands(path, idx, allowed_bands):
-            continue
-        if distances.min() <= max_offset or (idx == 0 and distances.min() <= max_offset + 35):
+        idx, dist_c = pick
+        if dist_c <= max_offset or (idx == 0 and dist_c <= max_offset + 35.0):
             best, best_cost = (track, idx), float(cost[j])
     return best
 
@@ -620,7 +733,7 @@ def fallback_match_by_heading(
     allow_sharp_turn: bool = False,
     allowed_bands: Optional[List[Tuple[float, float]]] = None,
 ):
-    """第二層方向連續性重鎖：結合有序線段角帶，轉過尖角後只允許往目前或下一段走，絕不倒飛。"""
+    """第二層方向連續性重鎖：逐點過濾有序線段角帶，轉過尖角後直接鎖定合法分支，不再被前段腳干擾成 LOST。"""
     if not tracks or last_tangent is None:
         return None
     min_dot = -0.90 if allow_sharp_turn else math.cos(math.radians(cfg.FALLBACK_ANGLE_DEG))
@@ -629,17 +742,19 @@ def fallback_match_by_heading(
         path = track.points
         if len(path) < 8:
             continue
-        d_center = np.linalg.norm(path - center, axis=1)
-        idx = int(d_center.argmin())
-        dist_c = float(d_center[idx])
-        if dist_c > max_offset + 20.0:
+        pick = _closest_valid_point_idx(
+            path, center, 0, len(path),
+            max_offset=max_offset + 20.0,
+            allowed_bands=allowed_bands,
+            last_tangent=last_tangent,
+            min_remaining=6,
+            check_straight_reverse=False,
+        )
+        if pick is None:
             continue
-        if len(path) - 1 - idx < 6:
-            continue
+        idx, dist_c = pick
         tan = local_tangent(path, idx, step=14)
         if tan is None:
-            continue
-        if not _tan_matches_bands(path, idx, allowed_bands):
             continue
         dot = float(np.dot(tan, last_tangent))
         # 若已通過有序線段方向驗證且允許尖角重鎖，放寬對前一段切線的 dot 限制以順利接上 > / < 尖角下一段
@@ -647,7 +762,7 @@ def fallback_match_by_heading(
             if dot < min_dot:
                 continue
         dist_prev = float(np.linalg.norm(path[idx] - last_anchor)) if last_anchor is not None else dist_c
-        if allow_sharp_turn and dist_prev > 65.0:
+        if allow_sharp_turn and dist_prev > 85.0:
             continue
         score = dist_c * 0.65 + dist_prev * 0.35 + (1.0 - max(0.0, dot)) * 35.0
         if score < best_score:
@@ -704,6 +819,68 @@ def steer(delta: np.ndarray, limit: float, min_speed: float = 10.0) -> tuple:
     return apply_tello_deadzone(float(vel[0]), float(vel[1]), min_speed=min_speed)
 
 
+def _clamp_velocity_no_backtrack(
+    vx_img: float,
+    vy_img: float,
+    signs: Optional[Tuple[int, int]],
+    tangent: Optional[np.ndarray] = None,
+    min_fwd: float = cfg.MIN_MOVE_RC,
+    drone_alt_cm: Optional[float] = None,
+) -> Tuple[float, float]:
+    """v8 單向不倒退速度護欄 + 高空頂棚橫移脫困：
+    - 嚴格禁止沿當前賽段前進軸反向倒退（如向左段禁往右、向上段禁往下、左上段禁往右與往下）。
+    - 當機身觸及 Tello 實測高度上限 (ToF >= 198cm) 且斜線仍欲爬升時，自動保證橫向推進力，防卡死頂棚。
+    """
+    if signs is not None:
+        sx, sy = signs
+        if sx < 0 and vx_img > 0.0:
+            vx_img = 0.0
+        elif sx > 0 and vx_img < 0.0:
+            vx_img = 0.0
+        if sy < 0 and vy_img > 0.0:
+            vy_img = 0.0
+        elif sy > 0 and vy_img < 0.0:
+            vy_img = 0.0
+
+    # 高空頂棚橫移脫困：實測 2202 F:1720..2110 Tello 卡在 ToF=207~212cm 無法再爬升，改保證水平推力順滑過頂點
+    if (
+        drone_alt_cm is not None
+        and drone_alt_cm >= cfg.V8_CEILING_ALT_CM
+        and vy_img < -1.5
+        and tangent is not None
+        and abs(float(tangent[0])) >= 0.25
+    ):
+        sx = signs[0] if signs is not None else 0
+        if float(tangent[0]) < 0.0 and sx <= 0:
+            vx_img = min(vx_img, -float(cfg.V8_CEILING_LATERAL_RC))
+        elif float(tangent[0]) > 0.0 and sx >= 0:
+            vx_img = max(vx_img, float(cfg.V8_CEILING_LATERAL_RC))
+
+    if math.hypot(vx_img, vy_img) < 1e-3 and tangent is not None:
+        vx_img = float(tangent[0]) * min_fwd
+        vy_img = float(tangent[1]) * min_fwd
+        if signs is not None:
+            sx, sy = signs
+            if sx < 0 and vx_img > 0.0:
+                vx_img = 0.0
+            elif sx > 0 and vx_img < 0.0:
+                vx_img = 0.0
+            if sy < 0 and vy_img > 0.0:
+                vy_img = 0.0
+            elif sy > 0 and vy_img < 0.0:
+                vy_img = 0.0
+
+    # 最終防呆：若切線與修正皆因瞬時反號被歸零，直接沿賽段前進符號軸輸出最小前進速度，絕不原地發呆 (0,0)
+    if math.hypot(vx_img, vy_img) < 1e-3 and signs is not None:
+        sx, sy = signs
+        if sx != 0 or sy != 0:
+            sn = math.hypot(float(sx), float(sy))
+            vx_img = (float(sx) / sn) * min_fwd
+            vy_img = (float(sy) / sn) * min_fwd
+
+    return vx_img, vy_img
+
+
 def follow(
     path: np.ndarray,
     index: int,
@@ -714,8 +891,13 @@ def follow(
     slow_rc: float,
     center_only_off: float,
     dist_scale: float = 1.0,
+    no_backtrack: bool = False,
+    no_backtrack_signs: Optional[Tuple[int, int]] = None,
+    next_seg_band: Optional[Tuple[float, float]] = None,
+    next_seg_signs: Optional[Tuple[int, int]] = None,
+    drone_alt_cm: Optional[float] = None,
 ) -> Plan:
-    """沿前視方向推進 + 強阻尼法向 PID 置中；高偏移時平順降速邊走邊修。"""
+    """沿前視方向推進 + 強阻尼法向 PID 置中；高偏移時平順降速邊走邊修，v8 加入單向不倒退與單軸死區補償。"""
     anchor = path[index]
     remaining = len(path) - 1 - index
     if remaining < 6:
@@ -725,23 +907,50 @@ def follow(
     offset = float(np.linalg.norm(anchor - center))
     eff_slow = min(float(cruise_rc), float(slow_rc))
 
-    if offset > center_only_off:
-        return Plan("CENTER", steer(anchor - center, 13.0, min_speed=10.0), path, anchor, anchor)
-
     ahead = min(3 * cfg.LOOKAHEAD, remaining)
     bend = float(np.linalg.norm(path[index + ahead] - anchor)) < 0.92 * ahead
     reach = cfg.LOOKAHEAD // 2 if bend or near_fork else cfg.LOOKAHEAD
     target = path[index + min(reach, remaining)]
     chord = float(np.linalg.norm(target - anchor))
-    if chord < 2.0:
+    tangent = (target - anchor) / chord if chord >= 2.0 else local_tangent(path, index, step=14)
+
+    # 若前視切線 tangent 已轉入下一賽段角帶，立即切換為下一段的不倒退符號，絕不在過彎瞬間與轉向衝突
+    eff_signs = no_backtrack_signs
+    if no_backtrack and tangent is not None and next_seg_band is not None and next_seg_signs is not None:
+        t_deg = float(math.degrees(math.atan2(float(tangent[1]), float(tangent[0]))))
+        if _angle_in_band(t_deg, next_seg_band):
+            eff_signs = next_seg_signs
+
+    if offset > center_only_off:
+        if not no_backtrack:
+            return Plan("CENTER", steer(anchor - center, 13.0, min_speed=10.0), path, anchor, anchor)
+        # v8 CENTER：保有 28% 切線推進 + 強化拉回速度 (15~18) + 單向不倒退 + 高空頂棚橫移脫困
+        delta = anchor - center
+        dlen = float(np.linalg.norm(delta))
+        dir_vec = (delta / dlen) if dlen > 1e-3 else np.zeros(2, dtype=np.float32)
+        if tangent is not None:
+            blend = 0.72 * dir_vec + 0.28 * tangent
+            bn = float(np.linalg.norm(blend))
+            if bn > 1e-3:
+                dir_vec = blend / bn
+        spd = min(float(cfg.V8_CENTER_STEER_MAX), max(float(cfg.V8_CENTER_STEER_MIN), dlen * 0.30))
+        vx_c, vy_c = float(dir_vec[0]) * spd, float(dir_vec[1]) * spd
+        vx_c, vy_c = _clamp_velocity_no_backtrack(
+            vx_c, vy_c, eff_signs, tangent=tangent,
+            min_fwd=float(cfg.V8_CENTER_STEER_MIN), drone_alt_cm=drone_alt_cm,
+        )
+        rc_c = apply_tello_deadzone(vx_c, vy_c, min_speed=float(cfg.V8_CENTER_STEER_MIN))
+        return Plan("CENTER", rc_c, path, anchor, anchor)
+
+    if chord < 2.0 or tangent is None:
         pid.reset()
         return Plan("UNCLEAR TURN - HOVER", path=path, anchor=anchor)
 
-    tangent = (target - anchor) / chord
     normal = np.array([-tangent[1], tangent[0]])
     raw_error = float(np.dot(anchor - center, normal))
     scaled_error = raw_error * dist_scale
-    correction = pid.update(scaled_error, normal, time.monotonic())
+    corr_lim = float(cfg.V8_CORRECTION_LIMIT) if no_backtrack else float(cfg.CORRECTION_LIMIT)
+    correction = pid.update(scaled_error, normal, time.monotonic(), correction_limit=corr_lim)
 
     slow = bend or near_fork or (offset > cfg.SLOW_OFFSET_THRESH) or (remaining < 2 * cfg.LOOKAHEAD)
     speed = eff_slow if slow else float(cruise_rc)
@@ -753,7 +962,22 @@ def follow(
 
     along_spd = max(float(cfg.MIN_MOVE_RC) if chord >= 4.0 else 8.0, min(speed, 0.95 * chord))
     velocity = along_spd * tangent + correction * normal
-    rc = apply_tello_deadzone(float(velocity[0]), float(velocity[1]), min_speed=cfg.MIN_MOVE_RC)
+    vx_img, vy_img = float(velocity[0]), float(velocity[1])
+
+    if no_backtrack:
+        # 單軸法向死區補償：大法向偏移 (>=18px) 且 PID 同向出力時，避免水平/垂直修正軸卡在 Tello 死區 (2202 F:2720 UD=-9)
+        if abs(raw_error) >= 18.0 and (correction * raw_error) > 0.0 and eff_signs is not None:
+            sx, sy = eff_signs
+            if sy == 0 and abs(vy_img) >= 3.0 and abs(vy_img) < float(cfg.V8_CROSS_MIN_RC):
+                vy_img = math.copysign(float(cfg.V8_CROSS_MIN_RC), vy_img)
+            elif sx == 0 and abs(vx_img) >= 3.0 and abs(vx_img) < float(cfg.V8_CROSS_MIN_RC):
+                vx_img = math.copysign(float(cfg.V8_CROSS_MIN_RC), vx_img)
+        vx_img, vy_img = _clamp_velocity_no_backtrack(
+            vx_img, vy_img, eff_signs, tangent=tangent,
+            min_fwd=float(cfg.MIN_MOVE_RC), drone_alt_cm=drone_alt_cm,
+        )
+
+    rc = apply_tello_deadzone(vx_img, vy_img, min_speed=cfg.MIN_MOVE_RC)
     return Plan(
         "TRACE SLOW" if slow else "TRACE",
         rc, path, anchor, target,
@@ -803,7 +1027,30 @@ class AstraLineFollower:
             bands.append(segs[idx + 1][1])
         return bands
 
-    def _advance_segment(self, route: Optional[str], tan: Optional[np.ndarray], fork_label: str = "") -> None:
+    def _active_no_backtrack_signs(
+        self,
+        route: Optional[str],
+        tan: Optional[np.ndarray],
+    ) -> Optional[Tuple[int, int]]:
+        """回傳當前應套用的單向不倒退符號限制；若前視切線已切入下一段角帶，自動改採下一段規則以順暢過彎。"""
+        segs = ROUTE_SEGMENTS.get(route or "")
+        sign_tbl = SEGMENT_NO_BACKTRACK.get(route or "")
+        if not segs or not sign_tbl:
+            return None
+        idx = max(0, min(len(segs) - 1, self.seg_idx))
+        if tan is not None and idx + 1 < len(segs):
+            deg = float(math.degrees(math.atan2(float(tan[1]), float(tan[0]))))
+            if _angle_in_band(deg, segs[idx + 1][1]) and not _angle_in_band(deg, segs[idx][1]):
+                return sign_tbl[idx + 1]
+        return sign_tbl[idx]
+
+    def _advance_segment(
+        self,
+        route: Optional[str],
+        tan: Optional[np.ndarray],
+        fork_label: str = "",
+        confirm_hits: int = 4,
+    ) -> None:
         segs = ROUTE_SEGMENTS.get(route or "")
         if not segs:
             return
@@ -824,7 +1071,7 @@ class AstraLineFollower:
         in_nxt = _angle_in_band(deg, nxt_band)
         if in_nxt and not in_cur:
             self.next_seg_hits += 1
-            if self.next_seg_hits >= 4:
+            if self.next_seg_hits >= confirm_hits:
                 self.seg_idx += 1
                 self.next_seg_hits = 0
         else:
@@ -918,6 +1165,8 @@ class AstraLineFollower:
         center_only_off: float,
         dist_scale: float = 1.0,
         route: Optional[str] = None,
+        no_backtrack: bool = False,
+        drone_alt_cm: Optional[float] = None,
     ) -> Tuple[Plan, bool]:
         center = np.array([mask_shape[1] / 2.0, mask_shape[0] / 2.0])
         finish_2d = markers_2d.get(self.end_id)
@@ -938,6 +1187,7 @@ class AstraLineFollower:
                 last_tangent=self.last_tangent,
                 max_offset=cfg.MAX_OFFSET,
                 allowed_bands=allowed_bands,
+                no_backtrack=no_backtrack,
             )
             if match is None:
                 eff_max_off = cfg.MAX_OFFSET + (35.0 if self.lost_frames >= 12 else 0.0)
@@ -960,7 +1210,26 @@ class AstraLineFollower:
                 self.unknown_fork_frames = 0
                 self.lost_frames += 1
                 if self.lost_frames <= cfg.LOST_LINE_RECOVER_FRAMES:
-                    if float(np.linalg.norm(self.last_anchor_err)) > 8.0:
+                    if no_backtrack:
+                        rec_signs = self._active_no_backtrack_signs(route, self.last_tangent)
+                        if float(np.linalg.norm(self.last_anchor_err)) > 8.0:
+                            err_v = self.last_anchor_err / max(1e-3, float(np.linalg.norm(self.last_anchor_err)))
+                            if self.last_tangent is not None:
+                                blend = 0.65 * err_v + 0.35 * self.last_tangent
+                                bn = float(np.linalg.norm(blend))
+                                err_v = (blend / bn) if bn > 1e-3 else err_v
+                            vx_r, vy_r = float(err_v[0]) * 15.0, float(err_v[1]) * 15.0
+                        elif self.last_tangent is not None and self.lost_frames <= 24:
+                            vx_r = float(self.last_tangent[0]) * 15.0
+                            vy_r = float(self.last_tangent[1]) * 15.0
+                        else:
+                            return Plan(f"LOST RECOVER ({self.lost_frames}/{cfg.LOST_LINE_RECOVER_FRAMES})", cfg.HOVER), False
+                        vx_r, vy_r = _clamp_velocity_no_backtrack(
+                            vx_r, vy_r, rec_signs, tangent=self.last_tangent,
+                            min_fwd=15.0, drone_alt_cm=drone_alt_cm,
+                        )
+                        rec_rc = apply_tello_deadzone(vx_r, vy_r, min_speed=15.0)
+                    elif float(np.linalg.norm(self.last_anchor_err)) > 8.0:
                         rec_rc = steer(self.last_anchor_err, 13.0, min_speed=10.0)
                     elif self.last_tangent is not None and self.lost_frames <= 18:
                         rec_rc = apply_tello_deadzone(
@@ -1009,7 +1278,11 @@ class AstraLineFollower:
             self.unknown_fork_frames = 0
 
         tan = local_tangent(path, index, step=14)
-        self._advance_segment(route, tan, fork_label=label if joint is not None else "")
+        self._advance_segment(
+            route, tan,
+            fork_label=label if joint is not None else "",
+            confirm_hits=2 if no_backtrack else 4,
+        )
         if tan is not None:
             if self.last_tangent is None or relocked:
                 self.last_tangent = tan
@@ -1023,9 +1296,27 @@ class AstraLineFollower:
             and not any(i >= index for i, _ in track.forks)
             and at_finish(path, index, finish_2d)
         )
+        nb_signs = self._active_no_backtrack_signs(route, tan) if no_backtrack else None
+        segs = ROUTE_SEGMENTS.get(route or "")
+        sign_tbl = SEGMENT_NO_BACKTRACK.get(route or "")
+        next_band = (
+            segs[self.seg_idx + 1][1]
+            if (no_backtrack and segs and self.seg_idx + 1 < len(segs))
+            else None
+        )
+        next_signs = (
+            sign_tbl[self.seg_idx + 1]
+            if (no_backtrack and sign_tbl and self.seg_idx + 1 < len(sign_tbl))
+            else None
+        )
         plan = follow(
             path, index, center, self.pid, joint is not None,
             cruise_rc, slow_rc, center_only_off, dist_scale=dist_scale,
+            no_backtrack=no_backtrack,
+            no_backtrack_signs=nb_signs,
+            next_seg_band=next_band,
+            next_seg_signs=next_signs,
+            drone_alt_cm=drone_alt_cm,
         )
         # LINE END 狀態同樣不覆寫 self.previous，防突刺尖端污染波形指紋
         if "LINE END" not in plan.status:
