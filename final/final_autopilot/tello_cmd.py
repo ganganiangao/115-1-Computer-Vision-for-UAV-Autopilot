@@ -51,8 +51,11 @@ class TelloCommandLink:
             pass
         return 0
 
-    def send_cmd(self, cmd: str, timeout: float = 7.0) -> str:
-        """單次乾淨送出 UDP 8889 指令並回傳原始回應字串（不連發重試）。"""
+    def send_cmd(self, cmd: str, timeout: int = 7) -> str:
+        """單次乾淨送出 UDP 8889 指令並回傳原始回應字串（不連發重試）。
+        注意：djitellopy.Tello 具 @enforce_types，timeout 必須為 int。
+        """
+        timeout_int = max(1, int(round(timeout)))
         with self._lock:
             wait = self.MIN_CMD_INTERVAL_S - (time.time() - self._last_cmd_ts)
             if wait > 0:
@@ -61,7 +64,7 @@ class TelloCommandLink:
             if dropped:
                 print(f"[SDK] 清除 {dropped} 筆殘留 UDP 回應後送出 '{cmd}'")
             try:
-                raw = self.drone.send_command_with_return(cmd, timeout=timeout)
+                raw = self.drone.send_command_with_return(cmd, timeout=timeout_int)
                 resp = str(raw).strip()
             except Exception as e:
                 resp = f"exception: {e}"
@@ -133,11 +136,11 @@ class TelloCommandLink:
             return bool(r) and not any(k in low for k in ("error", "abort", "unknown", "exception"))
 
         if not self.drone_sn:
-            r = self.send_cmd("sn?", timeout=2.0)
+            r = self.send_cmd("sn?", timeout=2)
             if _valid(r):
                 self.drone_sn = r
         if not self.sdk_ver:
-            r = self.send_cmd("sdk?", timeout=2.0)
+            r = self.send_cmd("sdk?", timeout=2)
             if _valid(r):
                 self.sdk_ver = r
 
@@ -145,7 +148,7 @@ class TelloCommandLink:
         """送出 rc 0 0 0 0 + command 確保 Tello 處於乾淨的 SDK 待命模式。"""
         self.send_rc_zero()
         time.sleep(0.05)
-        resp = self.send_cmd("command", timeout=3.0)
+        resp = self.send_cmd("command", timeout=3)
         return resp
 
     def _wait_for_liftoff(self, max_wait_s: float = 2.5) -> Tuple[bool, int, int]:
@@ -184,7 +187,10 @@ class TelloCommandLink:
                 hints.append(f"加速度計 Z 軸異常 (agz={agz}，平放正常約 -1000)，疑似倒置或 IMU 鎖定")
                 hud_short = f"IMU LOCK (agz={agz:.0f})"
 
-        if "motor" in low_resp:
+        if low_resp.startswith("exception:"):
+            hints.append(f"程式/SDK 呼叫例外（非無人機硬體問題）：{raw_resp}")
+            hud_short = f"SDK EXC: {raw_resp[10:].strip()[:58]}"
+        elif "motor" in low_resp:
             hints.append("Tello 回報馬達異常/卡死，請檢查四顆槳葉與馬達是否鬆脫或裝反")
             hud_short = f"MOTOR ERR ({raw_resp})"
         elif "imu" in low_resp:
@@ -229,7 +235,7 @@ class TelloCommandLink:
         last_resp = ""
         for attempt in (1, 2):
             t0 = time.time()
-            resp = self.send_cmd("takeoff", timeout=20.0)
+            resp = self.send_cmd("takeoff", timeout=20)
             dt = time.time() - t0
             last_resp = resp
             print(f"[SDK] takeoff #{attempt} -> '{resp}' ({dt:.2f}s)")
@@ -257,7 +263,7 @@ class TelloCommandLink:
                 print(f"[SDK] takeoff #1 失敗 ('{last_resp}')，執行 SDK 復位 (rc0 -> command) 後重試一次...")
                 self.send_rc_zero()
                 time.sleep(0.2)
-                r_cmd = self.send_cmd("command", timeout=3.0)
+                r_cmd = self.send_cmd("command", timeout=3)
                 print(f"[SDK] recovery 'command' -> '{r_cmd}'")
                 time.sleep(0.35)
 
@@ -265,23 +271,28 @@ class TelloCommandLink:
         return False, hud_msg, last_resp
 
     def safe_land(self) -> Tuple[bool, str]:
-        """安全降落：先停 RC -> 清舊回應 -> 單次送 land -> 驗證落地。"""
-        self.send_rc_zero()
-        time.sleep(0.15)
-        resp = self.send_cmd("land", timeout=12.0)
-        airborne, h, tof = self.is_physically_airborne()
-        print(f"[SDK] land -> '{resp}' (H={h}cm, ToF={tof}cm)")
-        landed = ("ok" in resp.lower()) or (not airborne)
-        if landed:
-            self.drone.is_flying = False
-        return landed, resp
+        """安全降落：先停 RC -> 清舊回應 -> 送 land -> 若仍在空中自動補試一次。"""
+        last_resp = ""
+        for attempt in (1, 2):
+            self.send_rc_zero()
+            time.sleep(0.15)
+            resp = self.send_cmd("land", timeout=12)
+            last_resp = resp
+            airborne, h, tof = self.is_physically_airborne()
+            print(f"[SDK] land #{attempt} -> '{resp}' (H={h}cm, ToF={tof}cm)")
+            if ("ok" in resp.lower()) or (not airborne):
+                self.drone.is_flying = False
+                return True, resp
+            if attempt == 1:
+                time.sleep(0.25)
+        return False, last_resp
 
     def safe_move_forward(self, dist_cm: int) -> Tuple[bool, str]:
         """安全單次定距前進（清舊回應、不重試，防止重複穿板衝撞）。"""
         dist_cm = int(max(20, min(500, round(dist_cm))))
         self.send_rc_zero()
         time.sleep(0.15)
-        timeout = max(8.0, dist_cm / 25.0 + 5.0)
+        timeout = max(8, int(round(dist_cm / 25.0 + 5)))
         resp = self.send_cmd(f"forward {dist_cm}", timeout=timeout)
         print(f"[SDK] forward {dist_cm} -> '{resp}'")
         return ("ok" in resp.lower()), resp

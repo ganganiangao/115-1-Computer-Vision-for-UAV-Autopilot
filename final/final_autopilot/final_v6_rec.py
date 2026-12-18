@@ -405,6 +405,7 @@ class MissionContext:
         self.last_key, self.prev_key, self.prev_key_t = "", "", 0.0
         self.sent_rc = (0, 0, 0, 0)
         self.takeoff_error_msg = ""
+        self.land_requested = False
 
     def enter_state(self, new_state: int, now: float, reason: str = ""):
         old_name = STATE_NAMES.get(self.state, str(self.state))
@@ -507,6 +508,7 @@ def async_takeoff(drone, ctx: MissionContext, follower, aruco_pids, face_det, do
         print(f"[WARN] 忽略起飛指令 (is_busy_cmd={ctx.is_busy_cmd}, is_flying={ctx.is_flying})")
         return
     ctx.is_busy_cmd = True
+    ctx.land_requested = False
     ctx.takeoff_error_msg = ""
     link = cmd_link or TelloCommandLink(drone)
     try:
@@ -540,6 +542,15 @@ def async_takeoff(drone, ctx: MissionContext, follower, aruco_pids, face_det, do
             f"Wall={ctx.wall_route or '?'} | S4={ctx.stage4_doll or '?'}({ctx.land_side or '?'}) | "
             f"Height={safe_get(drone.get_height)}cm | ToF={safe_get(drone.get_distance_tof)}cm | Yaw={curr_yaw:.1f}°"
         )
+        # 若起飛途中已按 [2] 降落，起飛完成瞬間立刻自動降落（避免 [2] 被 is_busy_cmd 吃掉）
+        if ctx.land_requested:
+            ctx.manual_hold = True
+            print("[INFO] 偵測到起飛期間已請求降落，立即執行自動降落...")
+            landed, _ = link.safe_land()
+            if landed:
+                ctx.is_flying = False
+            ctx.land_requested = False
+            print("[INFO] Deferred Land complete")
     except Exception as e:
         ctx.is_flying = False
         ctx.takeoff_error_msg = f"Takeoff Exception: {e}"
@@ -575,10 +586,14 @@ def async_move_forward_under_board(drone, ctx: MissionContext, dist_cm: int, cmd
 
 def async_land(drone, ctx: MissionContext, cmd_link: Optional[TelloCommandLink] = None):
     if ctx.is_busy_cmd:
-        print("[WARN] 忽略重複降落指令 (is_busy_cmd=True)")
+        if not ctx.land_requested:
+            ctx.land_requested = True
+            ctx.manual_hold = True
+            print("[WARN] 指令執行中 (is_busy_cmd=True)，已排程完成後立即自動降落！")
         return
     ctx.is_busy_cmd = True
     ctx.manual_hold = True
+    ctx.land_requested = False
     link = cmd_link or TelloCommandLink(drone)
     try:
         print("[CMD] 發送 land 指令中...")
@@ -600,6 +615,7 @@ def async_land(drone, ctx: MissionContext, cmd_link: Optional[TelloCommandLink] 
 
 def sync_emergency_land(drone, ctx: MissionContext, cmd_link: Optional[TelloCommandLink] = None):
     ctx.manual_hold = True
+    ctx.land_requested = True
     link = cmd_link or TelloCommandLink(drone)
     try:
         link.send_rc_zero()

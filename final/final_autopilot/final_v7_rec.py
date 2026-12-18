@@ -673,6 +673,7 @@ def async_land(drone, ctx: MissionContext, cmd_link: Optional[TelloCommandLink] 
 
 def sync_emergency_land(drone, ctx: MissionContext, cmd_link: Optional[TelloCommandLink] = None):
     ctx.manual_hold = True
+    ctx.land_requested = True
     link = cmd_link or TelloCommandLink(drone)
     try:
         link.send_rc_zero()
