@@ -935,6 +935,7 @@ def follow(
     upcoming_fork_dist: Optional[float] = None,
     diag_cruise_rc: Optional[float] = None,
     corr_limit_override: Optional[float] = None,
+    zigzag_guard: bool = False,
 ) -> Plan:
     """沿前視方向推進 + 強阻尼法向 PID 置中；高偏移時平順降速邊走邊修，v8 加入單向不倒退與單軸死區補償。"""
     anchor = path[index]
@@ -1069,6 +1070,14 @@ def follow(
             vx_img, vy_img, eff_signs, tangent=tangent,
             min_fwd=float(min_move_rc), drone_alt_cm=drone_alt_cm,
         )
+        # v13: 純水平 / 純垂直賽段「切線與前進方向一致」時保證主軸達 min_move_rc，避免法向修正把 LR 壓成 +10 卡在死區；
+        # 若切線已轉向下一段 (如抵 `>` 尖角)，則不硬推主軸，順暢等候 5 幀切段。
+        if zigzag_guard and eff_signs is not None and tangent is not None:
+            sx, sy = eff_signs
+            if sy == 0 and sx != 0 and (float(sx) * float(tangent[0]) >= 0.5) and sx * vx_img < float(min_move_rc):
+                vx_img = float(sx) * float(min_move_rc)
+            elif sx == 0 and sy != 0 and (float(sy) * float(tangent[1]) >= 0.5) and sy * vy_img < float(min_move_rc):
+                vy_img = float(sy) * float(min_move_rc)
 
     rc = apply_tello_deadzone(vx_img, vy_img, min_speed=min_move_rc, max_total=max_total_rc)
     status_str = "TRACE SLOW" if slow else ("TRACE BRAKE" if braking else "TRACE")
@@ -1104,6 +1113,7 @@ class AstraLineFollower:
         self.next_seg_hits = 0
         self.seg_enter_time: Optional[float] = None
         self.seg_on_frames = 0
+        self.seg_progress_frames = 0
         self.pid.reset()
 
     def current_segment_label(self, route: Optional[str]) -> str:
@@ -1120,6 +1130,8 @@ class AstraLineFollower:
         segment_guard: bool = False,
         fork_label: str = "",
         dwell_scale: float = 1.0,
+        zigzag_guard: bool = False,
+        drone_alt_cm: Optional[float] = None,
     ) -> bool:
         segs = ROUTE_SEGMENTS.get(route or "")
         if not segs or self.seg_idx >= len(segs) - 1:
@@ -1131,6 +1143,10 @@ class AstraLineFollower:
         active_fork = fork_label or (self.locked_fork or "")
         if active_fork and fmap.get(active_fork) == self.seg_idx + 1:
             return True
+        # v13: 底線 Seg7 (S7_LEFT_END) 位於牆下緣 (~115~155cm)，高空 >=175cm 時無真岔口絕不解鎖（防 2033 F:1280 於 193cm `<` 突刺誤跳 Seg7）
+        if zigzag_guard and self.seg_idx == len(segs) - 2:
+            if drone_alt_cm is not None and drone_alt_cm >= cfg.V13_SEG7_MAX_ALT_CM:
+                return False
         dwell_tbl = SEGMENT_MIN_DWELL.get(route or "")
         if not dwell_tbl:
             return True
@@ -1138,6 +1154,11 @@ class AstraLineFollower:
         eff_sec = min_sec * dwell_scale
         eff_frames = int(round(min_frames * dwell_scale))
         elapsed = (now - self.seg_enter_time) if self.seg_enter_time is not None else 0.0
+        # v13: S4_RIGHT / S5_RIGHT 必先累計足量實質右飛幀數 (LR>=+13)，確認物理上已離開 `<` 尖角才解鎖下一段斜線！
+        if zigzag_guard and segs[self.seg_idx][0] in ("S4_RIGHT", "S5_RIGHT"):
+            eff_sec = max(eff_sec, cfg.V13_RIGHT_MIN_SEC)
+            if self.seg_progress_frames < cfg.V13_RIGHT_MIN_PROG_FRAMES:
+                return False
         return elapsed >= eff_sec and self.seg_on_frames >= eff_frames
 
     def _allowed_bands(
@@ -1183,6 +1204,10 @@ class AstraLineFollower:
         relocked: bool = False,
         tan_fwd: Optional[np.ndarray] = None,
         dwell_scale: float = 1.0,
+        zigzag_guard: bool = False,
+        remaining: int = 999,
+        tan_far: Optional[np.ndarray] = None,
+        drone_alt_cm: Optional[float] = None,
     ) -> None:
         segs = ROUTE_SEGMENTS.get(route or "")
         if not segs:
@@ -1209,15 +1234,20 @@ class AstraLineFollower:
                     self.next_seg_hits = 0
                     self.seg_enter_time = t_now
                     self.seg_on_frames = 0
+                    self.seg_progress_frames = 0
                     return
         if tan is None or self.seg_idx >= len(segs) - 1:
             return
 
         if segment_guard:
-            # 嚴格防早跳：重鎖幀不推進、未過最小停留期不推進、90° 轉角偽斜線不推進
+            # 嚴格防早跳：重鎖幀不推進、未過最小停留期/實質前進門檻不推進、短突刺不推進
             if relocked or not self._is_next_segment_unlocked(
-                route, t_now, segment_guard=True, fork_label=fork_label, dwell_scale=dwell_scale
+                route, t_now, segment_guard=True, fork_label=fork_label,
+                dwell_scale=dwell_scale, zigzag_guard=zigzag_guard, drone_alt_cm=drone_alt_cm,
             ):
+                self.next_seg_hits = 0
+                return
+            if zigzag_guard and remaining < cfg.V13_ADV_MIN_REMAINING_PX:
                 self.next_seg_hits = 0
                 return
 
@@ -1226,7 +1256,7 @@ class AstraLineFollower:
         in_cur = _angle_in_band(deg, cur_band)
         in_nxt = _angle_in_band(deg, nxt_band)
 
-        # v9 雙切線直線驗證：確保當前點與前方 12px 皆穩定在下一賽段方向且共線（拒絕 90° 轉角 -135° 誤跳）
+        # v9/v13 雙/三切線直線驗證：確保當前點、+12px、以及 v13 的 +24px 遠切線皆穩定共線（拒絕 `<` 舊腳與 18px 突刺）
         straight_ok = True
         if segment_guard:
             if tan_fwd is None:
@@ -1236,6 +1266,14 @@ class AstraLineFollower:
                 in_nxt_f = _angle_in_band(deg_f, nxt_band) and not _angle_in_band(deg_f, cur_band)
                 dot_f = float(np.dot(tan, tan_fwd))
                 straight_ok = in_nxt_f and (dot_f >= cfg.V9_SEG_STRAIGHT_DOT)
+            if straight_ok and zigzag_guard:
+                if tan_far is None:
+                    straight_ok = False
+                else:
+                    deg_far = float(math.degrees(math.atan2(float(tan_far[1]), float(tan_far[0]))))
+                    in_nxt_far = _angle_in_band(deg_far, nxt_band) and not _angle_in_band(deg_far, cur_band)
+                    dot_far = float(np.dot(tan, tan_far))
+                    straight_ok = in_nxt_far and (dot_far >= cfg.V9_SEG_STRAIGHT_DOT)
 
         if in_nxt and not in_cur and straight_ok:
             self.next_seg_hits += 1
@@ -1244,6 +1282,7 @@ class AstraLineFollower:
                 self.next_seg_hits = 0
                 self.seg_enter_time = t_now
                 self.seg_on_frames = 0
+                self.seg_progress_frames = 0
         else:
             self.next_seg_hits = 0
 
@@ -1366,6 +1405,7 @@ class AstraLineFollower:
         corner_brake: bool = False,
         diag_cruise_rc: Optional[float] = None,
         corr_limit_override: Optional[float] = None,
+        zigzag_guard: bool = False,
     ) -> Tuple[Plan, bool]:
         t_now = time.monotonic() if now is None else now
         if self.seg_enter_time is None:
@@ -1374,7 +1414,8 @@ class AstraLineFollower:
         finish_2d = markers_2d.get(self.end_id)
         relocked = False
         allow_next = self._is_next_segment_unlocked(
-            route, t_now, segment_guard=segment_guard, dwell_scale=dwell_scale
+            route, t_now, segment_guard=segment_guard, dwell_scale=dwell_scale,
+            zigzag_guard=zigzag_guard, drone_alt_cm=drone_alt_cm,
         )
         allowed_bands = self._allowed_bands(route, allow_next=allow_next)
 
@@ -1504,6 +1545,8 @@ class AstraLineFollower:
 
         tan = local_tangent(path, index, step=14)
         tan_fwd = local_tangent(path, min(len(path) - 1, index + 12), step=14)
+        tan_far = local_tangent(path, min(len(path) - 1, index + 24), step=14)
+        rem_px = len(path) - 1 - index
         adv_hits = cfg.V9_SEG_CONFIRM_HITS if segment_guard else (2 if no_backtrack else 4)
         self._advance_segment(
             route, tan,
@@ -1514,6 +1557,10 @@ class AstraLineFollower:
             relocked=relocked,
             tan_fwd=tan_fwd,
             dwell_scale=dwell_scale,
+            zigzag_guard=zigzag_guard,
+            remaining=rem_px,
+            tan_far=tan_far,
+            drone_alt_cm=drone_alt_cm,
         )
         if tan is not None:
             if self.last_tangent is None or relocked:
@@ -1533,22 +1580,29 @@ class AstraLineFollower:
             route, t_now, segment_guard=segment_guard,
             fork_label=label if joint is not None else "",
             dwell_scale=dwell_scale,
+            zigzag_guard=zigzag_guard,
+            drone_alt_cm=drone_alt_cm,
+        )
+        segs = ROUTE_SEGMENTS.get(route or "")
+        # v13: 在 S4_RIGHT / S5_RIGHT 折返橫段，禁止 follow() 與 nb_signs 在正式切段前預先翻轉成「往左」符號，
+        # 徹底杜絕 2033 F:1150 尚在 `<` 尖角就被舊腳拉回左飛 (LR=-18)！
+        in_right_bridge = bool(
+            zigzag_guard and segs and segs[min(self.seg_idx, len(segs) - 1)][0] in ("S4_RIGHT", "S5_RIGHT")
         )
         nb_signs = (
-            self._active_no_backtrack_signs(route, tan, allow_next=allow_next_after)
+            self._active_no_backtrack_signs(route, tan, allow_next=(allow_next_after and not in_right_bridge))
             if no_backtrack
             else None
         )
-        segs = ROUTE_SEGMENTS.get(route or "")
         sign_tbl = SEGMENT_NO_BACKTRACK.get(route or "")
         next_band = (
             segs[self.seg_idx + 1][1]
-            if (no_backtrack and allow_next_after and segs and self.seg_idx + 1 < len(segs))
+            if (no_backtrack and allow_next_after and not in_right_bridge and segs and self.seg_idx + 1 < len(segs))
             else None
         )
         next_signs = (
             sign_tbl[self.seg_idx + 1]
-            if (no_backtrack and allow_next_after and sign_tbl and self.seg_idx + 1 < len(sign_tbl))
+            if (no_backtrack and allow_next_after and not in_right_bridge and sign_tbl and self.seg_idx + 1 < len(sign_tbl))
             else None
         )
         upcoming_fork_dist: Optional[float] = None
@@ -1576,7 +1630,21 @@ class AstraLineFollower:
             upcoming_fork_dist=upcoming_fork_dist,
             diag_cruise_rc=diag_cruise_rc,
             corr_limit_override=corr_limit_override,
+            zigzag_guard=zigzag_guard,
         )
+        # v13: 記錄當前賽段實質推進幀數（排除在死區原地晃動卻把停留門檻耗完）
+        if zigzag_guard and not relocked and ("TRACE" in plan.status) and sign_tbl:
+            sx_cur, sy_cur = sign_tbl[min(self.seg_idx, len(sign_tbl) - 1)]
+            p_lr, _, p_ud, _ = plan.rc
+            if sy_cur == 0 and sx_cur != 0:
+                if sx_cur * p_lr >= cfg.V13_PROGRESS_MIN_RC:
+                    self.seg_progress_frames += 1
+            elif sx_cur == 0 and sy_cur != 0:
+                if sy_cur * (-p_ud) >= cfg.V13_PROGRESS_MIN_RC:
+                    self.seg_progress_frames += 1
+            else:
+                if (sx_cur * p_lr >= 8) or (sy_cur * (-p_ud) >= 8):
+                    self.seg_progress_frames += 1
         # LINE END 狀態同樣不覆寫 self.previous，防突刺尖端污染波形指紋
         if "LINE END" not in plan.status:
             self.previous = signature(path, index)

@@ -274,6 +274,13 @@ V12_BRAKE_LOOKAHEAD_PX = 115     # 預判轉角/岔口前瞻距離 (~0.9s 提前
 V12_BRAKE_NEAR_PX = 58           # 距轉角/岔口 <=58px 降至 slow_rc，<=36px 降至 corner_min_rc
 V12_SEG_DWELL_SCALE = 0.72       # 配合 V12 穩健配速調整賽段最小停留倍率 (0.72x)
 
+# v13 銳角 `<` 折返防陷阱護欄（根據 2026-12-21-2033_final_v12 卡比獸 S5_RIGHT 誤跳 S6/S7 分析）
+V13_PROGRESS_MIN_RC = 13         # 計入實質前進步數的最小主軸 RC（排除在死區 LR=+10 原地抖動就耗完停留門檻）
+V13_RIGHT_MIN_PROG_FRAMES = 24   # S4_RIGHT / S5_RIGHT 必須累計 >=24 幀 (~1.0s) 實質右飛 (LR>=+13) 才解鎖下一段！
+V13_RIGHT_MIN_SEC = 1.6          # S4_RIGHT / S5_RIGHT 最小停留秒數下限（確保完全離開 `<` 尖角）
+V13_ADV_MIN_REMAINING_PX = 36    # 無岔口直線切段需剩餘軌跡 >=36px 且 +24px 遠切線共線，徹底拒絕 18px `<` 膠帶突刺
+V13_SEG7_MAX_ALT_CM = 175.0      # Seg7 (底線 S7_LEFT_END) 無真岔口時僅於高度 <175cm 才解鎖，絕不在 195cm `<` 尖角誤跳 Seg7！
+
 # 提速後的強阻尼法向 PID（改善 215114 垂直下降 30 秒龜速問題，同時維持零震盪）
 CRUISE_RC = 24                # 原 18 -> 24（期末計時提速）
 SLOW_RC = 18                  # 原 13 -> 18（彎道/岔路流暢不卡死）
