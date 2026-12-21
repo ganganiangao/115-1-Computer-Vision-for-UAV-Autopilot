@@ -811,7 +811,12 @@ def at_finish(path: np.ndarray, index: int, marker: Optional[Marker2D]) -> bool:
     )
 
 
-def apply_tello_deadzone(vx_img: float, vy_img: float, min_speed: float = cfg.MIN_MOVE_RC) -> tuple:
+def apply_tello_deadzone(
+    vx_img: float,
+    vy_img: float,
+    min_speed: float = cfg.MIN_MOVE_RC,
+    max_total: float = cfg.MAX_TOTAL_RC,
+) -> tuple:
     """將影像速度 (vx_img: 右+, vy_img: 下+) 轉為 Tello RC (lr, 0, ud, 0)。"""
     mag = math.hypot(vx_img, vy_img)
     if mag < 1e-3:
@@ -821,17 +826,18 @@ def apply_tello_deadzone(vx_img: float, vy_img: float, min_speed: float = cfg.MI
         vx_img *= scale
         vy_img *= scale
     mag2 = math.hypot(vx_img, vy_img)
-    if mag2 > cfg.MAX_TOTAL_RC:
-        scale = cfg.MAX_TOTAL_RC / mag2
+    if mag2 > max_total:
+        scale = max_total / mag2
         vx_img *= scale
         vy_img *= scale
 
+    max_lim = int(round(max_total))
     lr = int(round(vx_img))
     ud = int(round(-vy_img))
     if ud > 0:
-        ud = min(cfg.MAX_TOTAL_RC, ud + cfg.UP_BOOST_RC)
-    lr = int(max(-cfg.MAX_TOTAL_RC, min(cfg.MAX_TOTAL_RC, lr)))
-    ud = int(max(-cfg.MAX_TOTAL_RC, min(cfg.MAX_TOTAL_RC, ud)))
+        ud = min(max_lim, ud + cfg.UP_BOOST_RC)
+    lr = int(max(-max_lim, min(max_lim, lr)))
+    ud = int(max(-max_lim, min(max_lim, ud)))
     return (lr, 0, ud, 0)
 
 
@@ -921,6 +927,8 @@ def follow(
     next_seg_band: Optional[Tuple[float, float]] = None,
     next_seg_signs: Optional[Tuple[int, int]] = None,
     drone_alt_cm: Optional[float] = None,
+    min_move_rc: float = cfg.MIN_MOVE_RC,
+    max_total_rc: float = cfg.MAX_TOTAL_RC,
 ) -> Plan:
     """沿前視方向推進 + 強阻尼法向 PID 置中；高偏移時平順降速邊走邊修，v8 加入單向不倒退與單軸死區補償。"""
     anchor = path[index]
@@ -964,7 +972,7 @@ def follow(
             vx_c, vy_c, eff_signs, tangent=tangent,
             min_fwd=float(cfg.V8_CENTER_STEER_MIN), drone_alt_cm=drone_alt_cm,
         )
-        rc_c = apply_tello_deadzone(vx_c, vy_c, min_speed=float(cfg.V8_CENTER_STEER_MIN))
+        rc_c = apply_tello_deadzone(vx_c, vy_c, min_speed=float(cfg.V8_CENTER_STEER_MIN), max_total=max_total_rc)
         return Plan("CENTER", rc_c, path, anchor, anchor)
 
     if chord < 2.0 or tangent is None:
@@ -983,9 +991,9 @@ def follow(
     if offset > cfg.SLOW_OFFSET_THRESH:
         span = max(20.0, float(center_only_off - cfg.SLOW_OFFSET_THRESH))
         ratio = max(0.65, 1.0 - (offset - cfg.SLOW_OFFSET_THRESH) / span * 0.35)
-        speed = max(float(cfg.MIN_MOVE_RC), speed * ratio)
+        speed = max(float(min_move_rc), speed * ratio)
 
-    along_spd = max(float(cfg.MIN_MOVE_RC) if chord >= 4.0 else 8.0, min(speed, 0.95 * chord))
+    along_spd = max(float(min_move_rc) if chord >= 4.0 else 8.0, min(speed, 0.95 * chord))
     velocity = along_spd * tangent + correction * normal
     vx_img, vy_img = float(velocity[0]), float(velocity[1])
 
@@ -999,10 +1007,10 @@ def follow(
                 vx_img = math.copysign(float(cfg.V8_CROSS_MIN_RC), vx_img)
         vx_img, vy_img = _clamp_velocity_no_backtrack(
             vx_img, vy_img, eff_signs, tangent=tangent,
-            min_fwd=float(cfg.MIN_MOVE_RC), drone_alt_cm=drone_alt_cm,
+            min_fwd=float(min_move_rc), drone_alt_cm=drone_alt_cm,
         )
 
-    rc = apply_tello_deadzone(vx_img, vy_img, min_speed=cfg.MIN_MOVE_RC)
+    rc = apply_tello_deadzone(vx_img, vy_img, min_speed=min_move_rc, max_total=max_total_rc)
     return Plan(
         "TRACE SLOW" if slow else "TRACE",
         rc, path, anchor, target,
@@ -1050,6 +1058,7 @@ class AstraLineFollower:
         now: float,
         segment_guard: bool = False,
         fork_label: str = "",
+        dwell_scale: float = 1.0,
     ) -> bool:
         segs = ROUTE_SEGMENTS.get(route or "")
         if not segs or self.seg_idx >= len(segs) - 1:
@@ -1065,8 +1074,10 @@ class AstraLineFollower:
         if not dwell_tbl:
             return True
         min_sec, min_frames = dwell_tbl[max(0, min(len(dwell_tbl) - 1, self.seg_idx))]
+        eff_sec = min_sec * dwell_scale
+        eff_frames = int(round(min_frames * dwell_scale))
         elapsed = (now - self.seg_enter_time) if self.seg_enter_time is not None else 0.0
-        return elapsed >= min_sec and self.seg_on_frames >= min_frames
+        return elapsed >= eff_sec and self.seg_on_frames >= eff_frames
 
     def _allowed_bands(
         self,
@@ -1110,6 +1121,7 @@ class AstraLineFollower:
         now: Optional[float] = None,
         relocked: bool = False,
         tan_fwd: Optional[np.ndarray] = None,
+        dwell_scale: float = 1.0,
     ) -> None:
         segs = ROUTE_SEGMENTS.get(route or "")
         if not segs:
@@ -1142,7 +1154,9 @@ class AstraLineFollower:
 
         if segment_guard:
             # 嚴格防早跳：重鎖幀不推進、未過最小停留期不推進、90° 轉角偽斜線不推進
-            if relocked or not self._is_next_segment_unlocked(route, t_now, segment_guard=True, fork_label=fork_label):
+            if relocked or not self._is_next_segment_unlocked(
+                route, t_now, segment_guard=True, fork_label=fork_label, dwell_scale=dwell_scale
+            ):
                 self.next_seg_hits = 0
                 return
 
@@ -1264,6 +1278,9 @@ class AstraLineFollower:
         drone_alt_cm: Optional[float] = None,
         segment_guard: bool = False,
         now: Optional[float] = None,
+        min_move_rc: float = cfg.MIN_MOVE_RC,
+        max_total_rc: float = cfg.MAX_TOTAL_RC,
+        dwell_scale: float = 1.0,
     ) -> Tuple[Plan, bool]:
         t_now = time.monotonic() if now is None else now
         if self.seg_enter_time is None:
@@ -1271,7 +1288,9 @@ class AstraLineFollower:
         center = np.array([mask_shape[1] / 2.0, mask_shape[0] / 2.0])
         finish_2d = markers_2d.get(self.end_id)
         relocked = False
-        allow_next = self._is_next_segment_unlocked(route, t_now, segment_guard=segment_guard)
+        allow_next = self._is_next_segment_unlocked(
+            route, t_now, segment_guard=segment_guard, dwell_scale=dwell_scale
+        )
         allowed_bands = self._allowed_bands(route, allow_next=allow_next)
 
         if self.previous is None:
@@ -1391,6 +1410,7 @@ class AstraLineFollower:
             now=t_now,
             relocked=relocked,
             tan_fwd=tan_fwd,
+            dwell_scale=dwell_scale,
         )
         if tan is not None:
             if self.last_tangent is None or relocked:
@@ -1407,7 +1427,9 @@ class AstraLineFollower:
         )
         # 重新檢查下一段解鎖狀態（若剛剛前進至新賽段，立刻封鎖新賽段的下一段！）
         allow_next_after = self._is_next_segment_unlocked(
-            route, t_now, segment_guard=segment_guard, fork_label=label if joint is not None else ""
+            route, t_now, segment_guard=segment_guard,
+            fork_label=label if joint is not None else "",
+            dwell_scale=dwell_scale,
         )
         nb_signs = (
             self._active_no_backtrack_signs(route, tan, allow_next=allow_next_after)
@@ -1434,6 +1456,8 @@ class AstraLineFollower:
             next_seg_band=next_band,
             next_seg_signs=next_signs,
             drone_alt_cm=drone_alt_cm,
+            min_move_rc=min_move_rc,
+            max_total_rc=max_total_rc,
         )
         # LINE END 狀態同樣不覆寫 self.previous，防突刺尖端污染波形指紋
         if "LINE END" not in plan.status:

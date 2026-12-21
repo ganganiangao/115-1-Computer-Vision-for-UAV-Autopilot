@@ -193,6 +193,44 @@ V9_S4_M3_Z_TOL_CM = 15.0      # 收嚴 M3 距離容差 18->15cm (75..105cm)
 V9_S4_M3_YAW_TOL_DEG = 6.0    # 收嚴 M3 航向容差 10->6°（避免歪頭鑽洞偏撞側柱）
 V9_S4_M3_CONFIRM_FRAMES = 5   # M3 對齊確認幀數 4->5
 
+# v10 人臉靈敏度 + Stage 3 過桌降高掃臉 + 全四段安全提速（根據 2026-12-21-1834_final_v8 分析）
+V10_FACE_PROC_SCALE = 0.65    # 0.50->0.65（1834 實測提早 54 幀於 168cm 穩定鎖臉，且 Stage 3 維持 0 誤報）
+V10_FACE_MIN_NEIGHBORS = 5    # 7->5（仍具 score>=1.5 + YCrCb 膚色 + 連續命中雙重防誤判）
+V10_S3_POST_TABLE_FACE_ALT_CM = 100  # 飛越 95cm 桌後緣 0.35s 後主動降至 100cm，讓桌緣 A4 人臉進入畫面正中央！
+V10_S3_FACE_SCAN_ALT_CM = 95         # 抵 M2=395cm 若尚未看到臉，懸停微降至 95cm 掃臉
+V10_S3_FACE_MIN_SKIN = 0.42          # Stage 3 桌緣人臉膚色門檻（0.58->0.42，相容深鏡框/光影 A4 照且 1834 實測 0 誤報）
+V10_S3_FACE_MIN_HITS = 2             # Stage 3 連續命中 2 次即確認人臉
+V10_S3_FACE_CENTER_X_MIN = 0.22      # 中央區域左界 (22%)
+V10_S3_FACE_CENTER_X_MAX = 0.78      # 中央區域右界 (78%)
+V10_S3_FACE_WAIT_MAX_S = 2.5         # 抵 M2=395cm 後最多懸停掃臉 2.5s，看到臉立即右轉，逾時安全備援轉向
+
+V10_S1_FWD_RC = 30            # Stage 1 前進尋臉加速 (22->30)
+V10_S1_CLIMB_RC = 45          # Stage 1 快速爬升越板 (35->45)
+V10_S1_CROSS_RC = 34          # Stage 1 高空飛越板子加速 (28->34)
+V10_S1_CROSS_MIN_S = 2.6      # 配合加速縮短最小過板秒數 (3.2->2.6s)
+V10_S1_CROSS_POST_CLEAR_S = 0.55  # 過板回升後安全緩衝 (0.7->0.55s)
+V10_S1_DESCEND_RC = 34        # Stage 1 過板後快速降高掃娃娃 (26->34)
+V10_ALIGN_CONFIRM_FRAMES = 4  # M1 / M2 3D 對齊確認幀數 (6->4)
+
+V10_CRUISE_RC = 29            # Stage 2 追線直線巡航提速 (24->29)
+V10_SLOW_RC = 21              # Stage 2 彎道/岔路提速 (18->21)
+V10_MIN_MOVE_RC = 15          # Stage 2 最小移動速度 (14->15)
+V10_MAX_TOTAL_RC = 35         # Stage 2 總合速度上限 (30->35)
+V10_SEG_DWELL_SCALE = 0.80    # 配合追線提速將賽段最小停留秒數與幀數等比縮為 0.80x，兼顧防早跳與快彎流暢度
+
+V10_S3_BACKUP_RC = 32         # Stage 3 後退 400cm 提速 (26->32)
+V10_S3_M2_REACH_CONFIRM_FRAMES = 2  # M2 >= 395cm 確認幀數 (3->2)
+
+V10_S4_YAW_MAX_RC = 55        # Stage 4 右轉 90° 提速 (45->55)
+V10_S4_YAW_CONFIRM_FRAMES = 4 # 轉向確認幀數 (6->4)
+V10_S4_DESCEND_RC = 32        # Stage 4 降入板洞口提速 (24->32)
+V10_S4_DESCEND_MIN_RC = 16    # 降入洞口最小速度 (15->16)
+V10_S4_DESCEND_CONFIRM_FRAMES = 3  # ToF 洞口窗確認幀數 (5->3)
+V10_S4_VANTAGE_CLIMB_RC = 42  # 過板後快速垂直爬升看雙 M4 (32->42)
+V10_S4_APPROACH_NEAR_MAX = 16 # <=110cm 近距前進上限 (14->16)
+V10_S4_APPROACH_SLOW_MAX = 11 # <=80cm 極近距前進上限 (10->11，保留防切框安全)
+V10_LAND_CONFIRM_FRAMES = 5   # 桌中對齊降落確認幀數 (8->5)
+
 # 提速後的強阻尼法向 PID（改善 215114 垂直下降 30 秒龜速問題，同時維持零震盪）
 CRUISE_RC = 24                # 原 18 -> 24（期末計時提速）
 SLOW_RC = 18                  # 原 13 -> 18（彎道/岔路流暢不卡死）

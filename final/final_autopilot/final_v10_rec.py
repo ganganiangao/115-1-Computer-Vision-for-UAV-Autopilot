@@ -1,12 +1,21 @@
-"""Final 期末賽道 (EAB06) 四階段全自動飛控程式 — V12
+"""Final 期末賽道 (EAB06) 四階段全自動飛控程式 — v10 (針對 2026-12-21-1834 實飛分析：人臉靈敏度 + Stage 3 過桌降高掃臉 + 全四段安全提速)
 
-以 V7 為基礎，第二段改用 wall_follower_v12.py，沿用 config_v7.py。
-只在兩個鋸齒的進出彎區間降低沿線速度，保留原本的法向 PID。
+承繼 v9（雙切線賽段防早跳護欄 + M3 洞口精準對中），針對 1834 實飛兩項痛點升級：
+1. [人臉偵測修復（Stage 1 提早鎖定 + Stage 3 過桌降高掃臉）] 根除「沒看到人臉就跳下一段」：
+   - `FaceDetector` 採用 `proc_scale=0.65, min_neighbors=5`（1834 離線實測：Stage 1 由 F:260 提早 54 幀於 F:206 / 168cm 穩定鎖臉，不再只閃 1 幀就起跳；且 Stage 3 維持 0 誤報！）
+   - Stage 3 飛越 95cm 桌子後緣 `0.35s` 且確認下方無桌後，由 `130cm` 主動降至 `100cm`（`V10_S3_POST_TABLE_FACE_ALT_CM`），讓貼於 95cm 桌緣的 A4 人臉完整落入畫面正中央（1834 舊版卡在 130cm/ToF=147cm 導致人臉完全在底框外）
+   - 抵達 `M2 >= 395cm` 時，若已確認桌緣人臉立即右轉（0 秒延遲）；若尚未看到臉則於 400cm 處懸停微降至 `95cm` 主動掃臉（最多等 `2.5s` 安全備援），並同步將 Stage 3 膚色門檻調為 `42% / 2 hits`
+2. [全四段安全提速（目標全程由 ~110s 縮短至 ~65~75s）]：
+   - Stage 1：前進 `22->30`、爬升 `35->45`、過板 `28->34`（min `3.2->2.6s`, post-clear `0.7->0.55s`）、過板降高 `26->34`、掃娃娃開啟 `fast=True`、M1 對齊確認 `6->4` 幀
+   - Stage 2：追線巡航 `24->29`、彎道 `18->21`、最小速度 `14->15`、總合上限 `30->35`、停留門檻等比縮 `0.80x`（完整保留 v9 防早跳護欄）
+   - Stage 3：後退 `26->32`、M2 達標確認 `3->2` 幀，且過桌降高至 `100cm` 同步縮短 Stage 4 右轉後對準 85cm M3 所需降高時間
+   - Stage 4：右轉上限 `45->55`（確認 `6->4` 幀）、降入洞口 `24->32`（確認 `5->3` 幀）、過板爬升看雙 M4 `32->42`、對齊 PID 限幅提升且完整保留 v9 M3 嚴格對中 (`|X|<=6.5cm, |Yaw|<=6°`) 與近距 M4 防切框保護
+3. [v9 獨立完整保留 & 清理 v11/v12]：`config_v9.py` 與 `wall_follower_v9.py` 已獨立封存並綁定給 `final_v9_rec.py`；已移除實驗性 v11/v12 檔案
 
 用法範例：
     conda activate uav
-    python final_autopilot/final_v12_rec.py --exp final_v12_run1
-    python final_autopilot/final_v12_rec.py --exp stage4_test --start-state 9
+    python final_autopilot/final_v10_rec.py --exp final_v10_run1
+    python final_autopilot/final_v10_rec.py --exp stage2_test --start-state 5 --route gingerbread
 
 快捷鍵：
   [1] 起飛   [2] 降落   [3] 急停鎖定懸停   [g] 恢復自動   [t] 地面模擬(Dry-Run)
@@ -35,12 +44,12 @@ if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
 try:
-    from . import config_v7 as cfg
+    from . import config as cfg
     from .doll_detector import AsyncDollDetector
     from .face_detector import FaceDetector
     from .final_recorder import FinalDebugRecorder
     from .tello_cmd import TelloCommandLink
-    from .wall_follower_v12 import (
+    from .wall_follower import (
         AstraLineFollower,
         centerlines,
         estimate_line_width,
@@ -50,12 +59,12 @@ try:
         preprocess_wall_line,
     )
 except ImportError:
-    import config_v7 as cfg
+    import config as cfg
     from doll_detector import AsyncDollDetector
     from face_detector import FaceDetector
     from final_recorder import FinalDebugRecorder
     from tello_cmd import TelloCommandLink
-    from wall_follower_v12 import (
+    from wall_follower import (
         AstraLineFollower,
         centerlines,
         estimate_line_width,
@@ -375,6 +384,7 @@ class MissionContext:
         self.s3_m2_last_dist_cm = 0.0
         self.s3_m2_lost_frames = 0
         self.s3_m2_reach_frames = 0
+        self.s3_m2_arrived_ts: Optional[float] = None
 
         self.s4_m3_align_dist_cm: Optional[float] = None
         self.s4_under_board_started = False
@@ -425,6 +435,7 @@ class MissionContext:
             self.s3_m2_last_dist_cm = 0.0
             self.s3_m2_lost_frames = 0
             self.s3_m2_reach_frames = 0
+            self.s3_m2_arrived_ts = None
         elif new_state == S4_ALIGN_M3:
             self.s4_m3_align_dist_cm = None
         elif new_state == S4_UNDER_BOARD:
@@ -475,6 +486,7 @@ class MissionContext:
         self.s3_m2_last_dist_cm = 0.0
         self.s3_m2_lost_frames = 0
         self.s3_m2_reach_frames = 0
+        self.s3_m2_arrived_ts = None
         self.s4_m3_align_dist_cm = None
         self.s4_under_board_started = False
         self.s4_under_board_done = False
@@ -1045,8 +1057,8 @@ def build_dashboard_panel(
 # 主程式
 # ==========================================
 def parse_args():
-    ap = argparse.ArgumentParser(description="Final Course (EAB06) Autopilot v12")
-    ap.add_argument("--exp", type=str, default="final_v12", help="實驗名稱（輸出至 results/YYYY-MM-DD-HHMM_<exp>/）")
+    ap = argparse.ArgumentParser(description="Final Course (EAB06) Autopilot v10")
+    ap.add_argument("--exp", type=str, default="final_v10", help="實驗名稱（輸出至 results/YYYY-MM-DD-HHMM_<exp>/）")
     ap.add_argument(
         "--start-state",
         type=int,
@@ -1087,6 +1099,8 @@ def main():
         distortion,
         cascade_path=cfg.HAAR_CASCADE_XML,
         every_n_frames=args.face_every,
+        proc_scale=cfg.V10_FACE_PROC_SCALE,
+        min_neighbors=cfg.V10_FACE_MIN_NEIGHBORS,
     )
     doll_det = AsyncDollDetector(
         weights_path=cfg.YOLO_WEIGHTS,
@@ -1100,14 +1114,14 @@ def main():
         enabled=not args.no_yolo,
     )
 
-    # ArUco 3D 對齊 PID（v7 提升 y_pid min=14 徹底突破 Tello 下降靜摩擦死區，解決 1843 F:4920..4957 UD=-12 卡 H=160）
-    x_pid = SimplePID(kp=0.58, ki=0.0, kd=0.12, min_output=12, max_output=25, deadband=4.5)
-    y_pid = SimplePID(kp=0.80, ki=0.0, kd=0.12, min_output=cfg.S4_Y_PID_MIN_RC, max_output=28, deadband=4.5)
-    z_pid = SimplePID(kp=0.80, ki=0.0, kd=0.12, min_output=9, max_output=24, deadband=5.0)
-    yaw_pid = SimplePID(kp=1.6, ki=0.0, kd=0.10, min_output=8, max_output=20, deadband=4.0)
+    # ArUco 3D 對齊 PID（v10 提高輸出上限加速對齊，保留死區補償與防過衝阻尼）
+    x_pid = SimplePID(kp=0.62, ki=0.0, kd=0.12, min_output=12, max_output=30, deadband=4.5)
+    y_pid = SimplePID(kp=0.85, ki=0.0, kd=0.12, min_output=cfg.S4_Y_PID_MIN_RC, max_output=32, deadband=4.5)
+    z_pid = SimplePID(kp=0.85, ki=0.0, kd=0.12, min_output=10, max_output=30, deadband=5.0)
+    yaw_pid = SimplePID(kp=1.6, ki=0.0, kd=0.10, min_output=8, max_output=22, deadband=4.0)
     turn_yaw_pid = SimplePID(
-        kp=1.6, ki=0.0, kd=0.12,
-        min_output=cfg.S4_YAW_MIN_RC, max_output=cfg.S4_YAW_MAX_RC, deadband=cfg.S4_YAW_TOL_DEG,
+        kp=1.7, ki=0.0, kd=0.12,
+        min_output=cfg.S4_YAW_MIN_RC, max_output=cfg.V10_S4_YAW_MAX_RC, deadband=cfg.S4_YAW_TOL_DEG,
     )
     aruco_pids = [x_pid, y_pid, z_pid, yaw_pid, turn_yaw_pid]
 
@@ -1117,17 +1131,17 @@ def main():
     aruco_dict = aruco.getPredefinedDictionary(aruco.DICT_4X4_50)
     aruco_params = make_aruco_params()
 
-    cv2.namedWindow("Final v12 Tuning")
-    cv2.createTrackbar("BlackThresh", "Final v12 Tuning", cfg.BLACK_THRESH, 150, lambda _: None)
-    cv2.createTrackbar("MorphKernel", "Final v12 Tuning", cfg.MORPH_KERNEL, 21, lambda _: None)
-    cv2.createTrackbar("CruiseSpd", "Final v12 Tuning", cfg.CRUISE_RC, 32, lambda _: None)
-    cv2.createTrackbar("SlowSpd", "Final v12 Tuning", cfg.SLOW_RC, 26, lambda _: None)
-    cv2.createTrackbar("OffsetTol", "Final v12 Tuning", cfg.CENTER_ONLY_OFFSET, 100, lambda _: None)
-    cv2.createTrackbar("ArUcoPad%", "Final v12 Tuning", cfg.ARUCO_PAD_PCT, 80, lambda _: None)
-    cv2.createTrackbar("AdaptBin", "Final v12 Tuning", 0, 1, lambda _: None)
-    cv2.createTrackbar("Kp x100", "Final v12 Tuning", round(100 * cfg.LINE_KP), 120, lambda _: None)
-    cv2.createTrackbar("Ki x100", "Final v12 Tuning", round(100 * cfg.LINE_KI), 50, lambda _: None)
-    cv2.createTrackbar("Kd x1000", "Final v12 Tuning", round(1000 * cfg.LINE_KD), 350, lambda _: None)
+    cv2.namedWindow("Final v10 Tuning")
+    cv2.createTrackbar("BlackThresh", "Final v10 Tuning", cfg.BLACK_THRESH, 150, lambda _: None)
+    cv2.createTrackbar("MorphKernel", "Final v10 Tuning", cfg.MORPH_KERNEL, 21, lambda _: None)
+    cv2.createTrackbar("CruiseSpd", "Final v10 Tuning", cfg.V10_CRUISE_RC, 36, lambda _: None)
+    cv2.createTrackbar("SlowSpd", "Final v10 Tuning", cfg.V10_SLOW_RC, 28, lambda _: None)
+    cv2.createTrackbar("OffsetTol", "Final v10 Tuning", cfg.V8_CENTER_ONLY_OFFSET, 130, lambda _: None)
+    cv2.createTrackbar("ArUcoPad%", "Final v10 Tuning", cfg.ARUCO_PAD_PCT, 80, lambda _: None)
+    cv2.createTrackbar("AdaptBin", "Final v10 Tuning", 0, 1, lambda _: None)
+    cv2.createTrackbar("Kp x100", "Final v10 Tuning", round(100 * cfg.LINE_KP), 120, lambda _: None)
+    cv2.createTrackbar("Ki x100", "Final v10 Tuning", round(100 * cfg.LINE_KI), 50, lambda _: None)
+    cv2.createTrackbar("Kd x1000", "Final v10 Tuning", round(1000 * cfg.LINE_KD), 350, lambda _: None)
 
     drone = Tello()
     drone.connect()
@@ -1137,10 +1151,10 @@ def main():
     print("=" * 78)
     print(f"[SYSTEM] Tello Connected | {cmd_link.format_health()}")
     print(
-        f"[FINAL v12] StartState={STATE_NAMES[ctx.state]} | S1Cross>={cfg.S1_CROSS_MIN_S:.1f}s(dip<{cfg.S1_BOARD_DIP_TOF_CM}) "
-        f"| S2W={cfg.LINE_WIDTH_NEAR_RATIO:.2f}/{cfg.LINE_WIDTH_VERY_NEAR:.2f} "
-        f"| S4HoleToF={cfg.S3_LOW_TARGET_TOF_CM}cm[{cfg.S4_LOW_HOLD_MIN_TOF}..{cfg.S4_LOW_HOLD_MAX_TOF}] "
-        f"| S4Land={cfg.S4_LAND_TARGET_DIST:.0f}+-{cfg.S4_LAND_Z_TOL_CM:.0f}cm(NoFwd<={cfg.S4_LOST_NO_FWD_DIST_CM:.0f}) "
+        f"[FINAL v10] StartState={STATE_NAMES[ctx.state]} | Face(scale={cfg.V10_FACE_PROC_SCALE},mn={cfg.V10_FACE_MIN_NEIGHBORS}) "
+        f"| S2(C={cfg.V10_CRUISE_RC},S={cfg.V10_SLOW_RC},dwell={cfg.V10_SEG_DWELL_SCALE:.2f}x) "
+        f"| S3(bk={cfg.V10_S3_BACKUP_RC},faceAlt={cfg.V10_S3_POST_TABLE_FACE_ALT_CM}->{cfg.V10_S3_FACE_SCAN_ALT_CM}cm) "
+        f"| S4M3Tol=(X<={cfg.V9_S4_M3_X_TOL_CM},Yaw<={cfg.V9_S4_M3_YAW_TOL_DEG}) "
         f"| YOLO={'OK(' + doll_det.device.upper() + f' 1/{args.yolo_every}f)' if doll_det.available else 'DISABLED'}"
     )
     print("快捷鍵: [1]起飛 [2]降落 [3]急停 [g]恢復 [f]SDK重連 [m]人工介入 [r]重置 [t]模擬 [7/8/9/0]切階段 [o]卡比獸 [p]薑餅人 [n/b]切狀態 [ESC]急降")
@@ -1214,7 +1228,7 @@ def main():
                 doll_det.submit(
                     display_frame,
                     close_up=is_s4_yolo,
-                    fast=(ctx.state == S4_UNDER_BOARD),
+                    fast=(ctx.state in (S1_DESCEND_SCAN_DOLL, S4_UNDER_BOARD)),
                 )
 
             if ctx.state in ARUCO_ACTIVE_STATES:
@@ -1225,17 +1239,17 @@ def main():
                 corners, ids = [], None
             ids_seen_list = [int(x) for x in ids.flatten()] if ids is not None else []
 
-            thresh_val = cv2.getTrackbarPos("BlackThresh", "Final v12 Tuning")
-            morph_size = cv2.getTrackbarPos("MorphKernel", "Final v12 Tuning")
-            cruise_spd_cfg = max(12, cv2.getTrackbarPos("CruiseSpd", "Final v12 Tuning"))
-            slow_spd_cfg = max(10, cv2.getTrackbarPos("SlowSpd", "Final v12 Tuning"))
-            offset_tol_cfg = max(25, cv2.getTrackbarPos("OffsetTol", "Final v12 Tuning"))
-            aruco_pad_pct = cv2.getTrackbarPos("ArUcoPad%", "Final v12 Tuning")
-            adapt_mode = cv2.getTrackbarPos("AdaptBin", "Final v12 Tuning")
+            thresh_val = cv2.getTrackbarPos("BlackThresh", "Final v10 Tuning")
+            morph_size = cv2.getTrackbarPos("MorphKernel", "Final v10 Tuning")
+            cruise_spd_cfg = max(12, cv2.getTrackbarPos("CruiseSpd", "Final v10 Tuning"))
+            slow_spd_cfg = max(10, cv2.getTrackbarPos("SlowSpd", "Final v10 Tuning"))
+            offset_tol_cfg = max(25, cv2.getTrackbarPos("OffsetTol", "Final v10 Tuning"))
+            aruco_pad_pct = cv2.getTrackbarPos("ArUcoPad%", "Final v10 Tuning")
+            adapt_mode = cv2.getTrackbarPos("AdaptBin", "Final v10 Tuning")
             gains = (
-                cv2.getTrackbarPos("Kp x100", "Final v12 Tuning") / 100.0,
-                cv2.getTrackbarPos("Ki x100", "Final v12 Tuning") / 100.0,
-                cv2.getTrackbarPos("Kd x1000", "Final v12 Tuning") / 1000.0,
+                cv2.getTrackbarPos("Kp x100", "Final v10 Tuning") / 100.0,
+                cv2.getTrackbarPos("Ki x100", "Final v10 Tuning") / 100.0,
+                cv2.getTrackbarPos("Kd x1000", "Final v10 Tuning") / 1000.0,
             )
             if gains != follower.pid.gains:
                 follower.pid.gains = gains
@@ -1284,7 +1298,7 @@ def main():
                             else f"top_y={top_y}px<={cfg.S1_FACE_TOP_CROP_Y_PX}px ({f0.dist_cm:.0f}cm)"
                         )
                         status_text = (
-                            f"S1 Face Triggered ({trig_why}) -> Climb {cfg.S1_BOARD_CLEAR_HEIGHT_CM}cm!"
+                            f"S1 Face Triggered ({trig_why}) -> Climb {cfg.V8_S1_BOARD_CLEAR_HEIGHT_CM}cm!"
                         )
                         debug_detail = (
                             f"Face dist={f0.dist_cm:.1f}cm y={top_y}px s={f0.score:.1f} "
@@ -1296,7 +1310,7 @@ def main():
                             ctx.enter_state(S1_CLIMB_BOARD, now, f"Face triggered ({trig_why})")
                     else:
                         # 人臉偏邊超過 180px 時減速前進，避免還沒拉回中央就滑出左右邊框
-                        fwd_speed = 12 if abs(px_err) > cfg.S1_FACE_EDGE_SLOW_PX else cfg.S1_FWD_RC
+                        fwd_speed = 14 if abs(px_err) > cfg.S1_FACE_EDGE_SLOW_PX else cfg.V10_S1_FWD_RC
                         status_text = (
                             f"S1 Approach Face: {f0.dist_cm:.0f}cm y={top_y} (s={f0.score:.1f} sk={f0.skin:.0%})"
                         )
@@ -1307,36 +1321,34 @@ def main():
                         status_text = "S1 Face Search Timeout -> Hovering safely (press [n] to climb)"
                         debug_detail = f"Face search timeout ({state_elapsed:.1f}s)"
                     else:
-                        fwd_speed = cfg.S1_FWD_RC if active_auto else 0
+                        fwd_speed = cfg.V10_S1_FWD_RC if active_auto else 0
                         status_text = f"S1 Searching Face... ({state_elapsed:.1f}s/{cfg.S1_SEARCH_MAX_S:.0f}s)"
                         debug_detail = f"Forwarding to find face ({state_elapsed:.1f}s)"
 
             elif ctx.state == S1_CLIMB_BOARD:
                 yaw_err = wrap_deg(ctx.start_yaw - curr_yaw)
                 yaw_cmd = int(max(-20, min(20, round(yaw_err * cfg.YAW_HOLD_KP))))
-                if cur_alt >= cfg.S1_BOARD_CLEAR_HEIGHT_CM:
+                if cur_alt >= cfg.V8_S1_BOARD_CLEAR_HEIGHT_CM:
                     ctx.confirm_counter += 1
                     up_speed = 0
                 else:
                     ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
-                    up_speed = cfg.S1_CLIMB_RC
+                    up_speed = cfg.V10_S1_CLIMB_RC
 
-                status_text = f"S1 Climbing Board: Alt={cur_alt}cm / {cfg.S1_BOARD_CLEAR_HEIGHT_CM}cm ({state_elapsed:.1f}s)"
+                status_text = f"S1 Climbing Board: Alt={cur_alt}cm / {cfg.V8_S1_BOARD_CLEAR_HEIGHT_CM}cm ({state_elapsed:.1f}s)"
                 debug_detail = f"Climb H={height_cm} ToF={tof_cm} cnt={ctx.confirm_counter}"
 
-                if active_auto and (ctx.confirm_counter >= 3 or state_elapsed >= cfg.S1_CLIMB_MAX_S):
+                if active_auto and (ctx.confirm_counter >= 2 or state_elapsed >= cfg.S1_CLIMB_MAX_S):
                     ctx.enter_state(S1_CROSS_BOARD, now, f"Alt={cur_alt}cm reached ({state_elapsed:.1f}s)")
 
             elif ctx.state == S1_CROSS_BOARD:
-                # v7: 1843 F:432 在 t=0.6s 僅前飛 ~20cm 就因 ToF=89cm 誤觸發下降！
-                # 修正：(1) t>=1.5s 且連續 2 幀 ToF<70cm 才視為真正飛到 175cm 白板正上方；
-                #       (2) 回升 >=145cm 連續 4 幀後再多前飛 0.7s (~25cm)，並須滿 S1_CROSS_MIN_S=3.2s 才准下降！
+                # v10: 提速至 FB=+34，縮短最小過板秒數至 2.6s 與回升緩衝 0.55s，維持 ToF 驟降/回升防呆
                 yaw_err = wrap_deg(ctx.start_yaw - curr_yaw)
                 yaw_cmd = int(max(-20, min(20, round(yaw_err * cfg.YAW_HOLD_KP))))
                 cross_timed_out = state_elapsed >= cfg.S1_CROSS_MAX_S
-                fwd_speed = 0 if cross_timed_out else cfg.S1_CROSS_RC
+                fwd_speed = 0 if cross_timed_out else cfg.V10_S1_CROSS_RC
                 up_speed = height_hold_rc(
-                    height_cm, cfg.S1_BOARD_CLEAR_HEIGHT_CM, tol_cm=12.0, kp=0.6, min_rc=13, max_rc=18
+                    height_cm, cfg.V8_S1_BOARD_CLEAR_HEIGHT_CM, tol_cm=12.0, kp=0.6, min_rc=13, max_rc=18
                 )
 
                 if state_elapsed >= cfg.S1_CROSS_DIP_MIN_S and 0 < tof_cm < cfg.S1_BOARD_DIP_TOF_CM:
@@ -1380,12 +1392,12 @@ def main():
                 cleared_by_tof = (
                     ctx.board_tof_dipped
                     and ctx.board_cleared_since is not None
-                    and post_clear_s >= cfg.S1_CROSS_POST_CLEAR_S
-                    and state_elapsed >= cfg.S1_CROSS_MIN_S
+                    and post_clear_s >= cfg.V10_S1_CROSS_POST_CLEAR_S
+                    and state_elapsed >= cfg.V10_S1_CROSS_MIN_S
                 )
                 cleared_by_m1 = (
                     m1_pose is not None
-                    and state_elapsed >= cfg.S1_CROSS_MIN_S
+                    and state_elapsed >= cfg.V10_S1_CROSS_MIN_S
                     and m1_pose["dist"] <= cfg.S1_MARKER1_CAPTURE_DIST_CM
                     and not (0 < tof_cm < cfg.S1_BOARD_DIP_TOF_CM)
                 )
@@ -1437,11 +1449,12 @@ def main():
                 low_wait = (now - ctx.doll_scan_low_since) if ctx.doll_scan_low_since is not None else 0.0
                 target_scan_alt = (
                     cfg.S1_DOLL_SCAN_LOW_ALT_CM
-                    if (ctx.wall_route is None and low_wait >= 2.2)
+                    if (ctx.wall_route is None and low_wait >= 1.8)
                     else cfg.S1_DOLL_SCAN_ALT_CM
                 )
                 up_speed = height_hold_rc(
-                    float(s1_safe_alt), float(target_scan_alt), tol_cm=8.0, kp=0.85, min_rc=14, max_rc=26
+                    float(s1_safe_alt), float(target_scan_alt),
+                    tol_cm=8.0, kp=0.95, min_rc=15, max_rc=cfg.V10_S1_DESCEND_RC,
                 )
 
                 # v7: 只有真正降到 <=135cm 啟動 YOLO 後才開始倒數 11s 掃描超時（避免 1843 在 200cm 高空就超時鎖死！）
@@ -1521,20 +1534,20 @@ def main():
                     ok_y = abs(y_err) <= 10.0
                     ok_yaw = abs(yaw_diff) <= 8.0
                     if active_auto and ok_z and ok_x and ok_y and ok_yaw:
-                        ctx.confirm_counter = min(cfg.ALIGN_CONFIRM_FRAMES, ctx.confirm_counter + 1)
+                        ctx.confirm_counter = min(cfg.V10_ALIGN_CONFIRM_FRAMES, ctx.confirm_counter + 1)
                     else:
                         ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
 
                     y_gate = " [Y-PRIO]" if abs(y_err) > cfg.S1_Y_PRIORITY_ERR_CM else ""
                     status_text = (
                         f"S1 Align M{cfg.ARUCO_ID_WALL_START}{y_gate} Z:{dist:.0f} X:{x_err:+.0f} Y:{y_err:+.0f} "
-                        f"Yaw:{yaw_diff:+.0f} ({ctx.confirm_counter}/{cfg.ALIGN_CONFIRM_FRAMES}) | Route:{ctx.wall_route}"
+                        f"Yaw:{yaw_diff:+.0f} ({ctx.confirm_counter}/{cfg.V10_ALIGN_CONFIRM_FRAMES}) | Route:{ctx.wall_route}"
                     )
                     debug_detail = (
                         f"M1(n={m1_cnt}) Z:{dist:.1f} X:{x_err:+.1f} Y:{y_err:+.1f} Yaw:{yaw_diff:+.1f} Route:{ctx.wall_route}"
                     )
 
-                    if active_auto and ctx.confirm_counter >= cfg.ALIGN_CONFIRM_FRAMES:
+                    if active_auto and ctx.confirm_counter >= cfg.V10_ALIGN_CONFIRM_FRAMES:
                         reset_all_pids(aruco_pids, follower)
                         follower.reset()
                         ctx.wall_yaw = wrap_deg(curr_yaw + yaw_diff)
@@ -1601,6 +1614,12 @@ def main():
                     cruise_spd_cfg, slow_spd_cfg, offset_tol_cfg,
                     dist_scale=dist_scale,
                     route=route,
+                    no_backtrack=True,
+                    drone_alt_cm=float(cur_alt),
+                    segment_guard=True,
+                    min_move_rc=cfg.V10_MIN_MOVE_RC,
+                    max_total_rc=cfg.V10_MAX_TOTAL_RC,
+                    dwell_scale=cfg.V10_SEG_DWELL_SCALE,
                 )
 
                 # v7: 開放 TRACE 與 TRACE SLOW（只要不在岔口）皆更新線寬與啟用距離保護，徹底杜絕 1843 貼牆到 Z=37cm！
@@ -1691,17 +1710,17 @@ def main():
                         and abs(yaw_diff) <= 8.0
                     )
                     if is_aligned:
-                        ctx.confirm_counter = min(cfg.ALIGN_CONFIRM_FRAMES, ctx.confirm_counter + 1)
+                        ctx.confirm_counter = min(cfg.V10_ALIGN_CONFIRM_FRAMES, ctx.confirm_counter + 1)
                     else:
                         ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
 
                     status_text = (
                         f"S2 Align M{cfg.ARUCO_ID_WALL_END} Z:{m2_pose['dist']:.0f} X:{m2_pose['x_err']:+.0f} "
-                        f"Y:{m2_pose['y_err']:+.0f} ({ctx.confirm_counter}/{cfg.ALIGN_CONFIRM_FRAMES})"
+                        f"Y:{m2_pose['y_err']:+.0f} ({ctx.confirm_counter}/{cfg.V10_ALIGN_CONFIRM_FRAMES})"
                     )
                     debug_detail = f"M2 Z:{m2_pose['dist']:.1f} X:{m2_pose['x_err']:+.1f} Y:{m2_pose['y_err']:+.1f} cnt={ctx.confirm_counter}"
 
-                    if active_auto and ctx.confirm_counter >= cfg.ALIGN_CONFIRM_FRAMES:
+                    if active_auto and ctx.confirm_counter >= cfg.V10_ALIGN_CONFIRM_FRAMES:
                         reset_all_pids(aruco_pids, follower)
                         face_det.reset()
                         ctx.wall_yaw = wrap_deg(curr_yaw + yaw_diff)
@@ -1726,16 +1745,16 @@ def main():
                     debug_detail = status_text
 
             # ==========================================================
-            # STAGE 3: §3.2 以 Marker 2 測距後退至離牆 ~400cm（飛越 300cm 桌後緣 + 再退 100cm）；丟失 M2 時懸停不盲退！
+            # STAGE 3: v10 過桌後主動降高至 100cm 讓桌緣人臉進入中央 + M2 測距至 400cm + 抵點掃臉確認後右轉
             # ==========================================================
             elif ctx.state == S3_BACKUP_FACE:
                 raw_faces = face_det.detect(display_frame)
-                # Stage 3 防誤判濾波：只採信中央區 (28%~75% 寬)、高膚色 (>=58%)、連續命中 (>=3) 之真 A4 人臉
+                # v10 Stage 3 人臉濾波：中央區 (22%~78% 寬)、膚色 >=42%、連續命中 >=2（1834 實測 0 誤報）
                 faces = [
                     f for f in raw_faces
-                    if (cfg.S3_FACE_CENTER_X_MIN * w_img <= f.cx <= cfg.S3_FACE_CENTER_X_MAX * w_img)
-                    and f.skin >= cfg.S3_FACE_MIN_SKIN
-                    and f.hits >= cfg.S3_FACE_MIN_HITS
+                    if (cfg.V10_S3_FACE_CENTER_X_MIN * w_img <= f.cx <= cfg.V10_S3_FACE_CENTER_X_MAX * w_img)
+                    and f.skin >= cfg.V10_S3_FACE_MIN_SKIN
+                    and f.hits >= cfg.V10_S3_FACE_MIN_HITS
                 ]
                 FaceDetector.draw(display_frame, faces, rejected=face_det.last_rejected)
 
@@ -1747,7 +1766,7 @@ def main():
                     draw_aruco_axis(display_frame, intrinsic, distortion, m2_pose["rvec"], m2_pose["tvec"], 10)
                     ctx.s3_m2_last_dist_cm = float(m2_pose["dist"])
                     ctx.s3_m2_lost_frames = 0
-                    if m2_pose["dist"] >= cfg.S3_TARGET_WALL_DIST_CM and state_elapsed >= 4.0:
+                    if m2_pose["dist"] >= cfg.S3_TARGET_WALL_DIST_CM and state_elapsed >= 3.2:
                         ctx.s3_m2_reach_frames += 1
                     else:
                         ctx.s3_m2_reach_frames = max(0, ctx.s3_m2_reach_frames - 1)
@@ -1757,16 +1776,12 @@ def main():
 
                 yaw_err = wrap_deg(ctx.wall_yaw - curr_yaw)
                 yaw_cmd = int(max(-20, min(20, round(yaw_err * cfg.YAW_HOLD_KP))))
-                up_speed = height_hold_rc(
-                    height_cm, cfg.S3_BACKUP_MIN_HEIGHT_CM + 5, tol_cm=10.0, kp=0.65, min_rc=13, max_rc=18
-                )
 
                 # §3.2 看不到 Marker 2 超過 12 幀 (~0.4s) 先懸停穩定畫面重抓，不繼續盲退！
                 m2_hover_wait = (m2_pose is None and ctx.s3_m2_lost_frames > cfg.S3_M2_LOST_HOVER_FRAMES)
-                fwd_speed = 0 if m2_hover_wait else -cfg.S3_BACKUP_RC
 
                 # ToF 偵測飛越 95cm 桌子（過桌時 ToF 驟降 <75cm，離開桌後緣回升 >=105cm）
-                if state_elapsed >= 2.5 and 0 < tof_cm < cfg.S3_TABLE_DIP_TOF_CM:
+                if state_elapsed >= 2.0 and 0 < tof_cm < cfg.S3_TABLE_DIP_TOF_CM:
                     if not ctx.s3_table_dipped:
                         print(f"[S3] 偵測到 95cm 桌子正上方 (ToF={tof_cm}cm, H={height_cm}cm, M2={ctx.s3_m2_last_dist_cm:.0f}cm, t={state_elapsed:.1f}s)")
                     ctx.s3_table_dipped = True
@@ -1775,7 +1790,7 @@ def main():
                     ctx.s3_table_cleared_frames += 1
                     if ctx.s3_table_cleared_frames >= 3:
                         ctx.s3_table_cleared_ts = now
-                        print(f"[S3] 已飛越桌子後緣 (t={state_elapsed:.1f}s, ToF={tof_cm}cm, M2={ctx.s3_m2_last_dist_cm:.0f}cm)，繼續退至離牆 ~400cm！")
+                        print(f"[S3] 已飛越桌子後緣 (t={state_elapsed:.1f}s, ToF={tof_cm}cm, M2={ctx.s3_m2_last_dist_cm:.0f}cm)，開始降高至 {cfg.V10_S3_POST_TABLE_FACE_ALT_CM}cm 掃桌緣人臉並退至 ~400cm！")
 
                 # 若因故未抓到 ToF 落差，且已透過 M2 看到離牆 >=315cm 或滿保底時間，標記已過桌
                 if ctx.s3_table_cleared_ts is None and (
@@ -1783,53 +1798,94 @@ def main():
                     or (not m2_hover_wait and state_elapsed >= cfg.S3_TABLE_FALLBACK_S)
                 ):
                     ctx.s3_table_cleared_ts = now
-                    print(f"[S3] 確認已過桌後緣 (t={state_elapsed:.1f}s, M2={ctx.s3_m2_last_dist_cm:.0f}cm)")
+                    print(f"[S3] 確認已過桌後緣 (t={state_elapsed:.1f}s, M2={ctx.s3_m2_last_dist_cm:.0f}cm)，降高掃桌緣人臉")
 
                 post_table_s = (now - ctx.s3_table_cleared_ts) if ctx.s3_table_cleared_ts is not None else 0.0
                 table_cleared = ctx.s3_table_cleared_ts is not None
 
-                # 記錄桌後合法中央人臉
-                if table_cleared and state_elapsed >= cfg.S3_MIN_BACKUP_S and faces:
+                # 安全判斷下方是否仍有 95cm 桌面（避免誤降撞桌，同時避免降至 100cm 空地時 ToF<105 反彈震盪）
+                over_table_now = (
+                    (0 < tof_cm < cfg.S3_TABLE_DIP_TOF_CM)
+                    or (height_cm >= 105 and 0 < tof_cm < 300 and (height_cm - tof_cm) >= 45)
+                )
+
+                # 標記已抵 M2 >= 395cm（鎖定一次即可，避免懸停掃臉時 M2 小幅抖動又往後退）
+                if ctx.s3_m2_arrived_ts is None and ctx.s3_m2_reach_frames >= cfg.V10_S3_M2_REACH_CONFIRM_FRAMES:
+                    ctx.s3_m2_arrived_ts = now
+                    print(
+                        f"[S3] 已抵 M2={ctx.s3_m2_last_dist_cm:.0f}cm >= {cfg.S3_TARGET_WALL_DIST_CM:.0f}cm "
+                        f"(face={'Y' if ctx.s3_face_seen_time else 'SCANNING'})"
+                    )
+
+                # v10 動態高度：過桌前與過桌中穩守 130cm；過桌後 0.35s 且確認下方無桌 -> 主動降至 100cm (抵點掃臉降至 95cm) 讓桌緣人臉入鏡！
+                if table_cleared and post_table_s >= 0.35 and not over_table_now:
+                    s3_target_alt = (
+                        cfg.V10_S3_FACE_SCAN_ALT_CM
+                        if ctx.s3_m2_arrived_ts is not None
+                        else cfg.V10_S3_POST_TABLE_FACE_ALT_CM
+                    )
+                    up_speed = height_hold_rc(
+                        float(cur_alt), float(s3_target_alt), tol_cm=8.0, kp=0.75, min_rc=15, max_rc=22
+                    )
+                else:
+                    s3_target_alt = cfg.S3_BACKUP_MIN_HEIGHT_CM + 5
+                    up_speed = height_hold_rc(
+                        height_cm, s3_target_alt, tol_cm=10.0, kp=0.65, min_rc=13, max_rc=18
+                    )
+
+                # 記錄桌後合法中央人臉（配合提速將時間門檻由 6.5s 放寬為過桌且 t>=3.5s 或 M2>=300cm）
+                if table_cleared and (state_elapsed >= 3.5 or ctx.s3_m2_last_dist_cm >= 300.0) and faces:
                     f0 = faces[0]
                     if ctx.s3_face_seen_time is None:
                         ctx.s3_face_seen_time = now
                         print(
                             f"[S3] 偵測到中央合法桌後人臉 (dist={f0.dist_cm:.1f}cm, sk={f0.skin:.0%}, "
-                            f"M2={ctx.s3_m2_last_dist_cm:.0f}cm, post_tbl={post_table_s:.1f}s)"
+                            f"M2={ctx.s3_m2_last_dist_cm:.0f}cm, Alt={cur_alt}cm, post_tbl={post_table_s:.1f}s)"
                         )
 
                 should_turn = False
                 reason = ""
-                # 主條件：Marker 2 實測離牆 >= 395cm (~400cm) 連續確認 3 幀
-                if ctx.s3_m2_reach_frames >= cfg.S3_M2_REACH_CONFIRM_FRAMES:
-                    should_turn = True
-                    reason = (
-                        f"M2 wall dist reached {ctx.s3_m2_last_dist_cm:.0f}cm >= {cfg.S3_TARGET_WALL_DIST_CM:.0f}cm "
-                        f"(t={state_elapsed:.1f}s, face={'Y' if ctx.s3_face_seen_time else 'N'})"
-                    )
-                # 備援條件：若已退到 >=365cm 且過桌後 Marker 2 因極遠淡出，再由人臉/計時備援觸發右轉
-                elif (
-                    m2_hover_wait
-                    and table_cleared
-                    and ctx.s3_m2_last_dist_cm >= cfg.S3_M2_NEAR_FINISH_DIST_CM
-                    and (
-                        post_table_s >= cfg.S3_POST_TABLE_AUTO_S
-                        or (ctx.s3_face_seen_time is not None and post_table_s >= cfg.S3_POST_TABLE_MIN_S)
-                    )
-                ):
-                    should_turn = True
-                    reason = (
-                        f"M2 near 400cm ({ctx.s3_m2_last_dist_cm:.0f}cm) faded + table cleared "
-                        f"(post_tbl={post_table_s:.1f}s)"
-                    )
-                elif state_elapsed >= cfg.S3_MAX_BACKUP_S:
-                    if ctx.s3_m2_last_dist_cm >= cfg.S3_M2_NEAR_FINISH_DIST_CM or (
-                        table_cleared and post_table_s >= cfg.S3_POST_TABLE_AUTO_S
+                if ctx.s3_m2_arrived_ts is not None:
+                    # 已抵達 400cm 線：停步懸停，看到臉立刻右轉（0 秒延遲）；尚未看到臉則降至 95cm 掃最多 2.5s
+                    fwd_speed = 0
+                    face_wait_s = now - ctx.s3_m2_arrived_ts
+                    if ctx.s3_face_seen_time is not None:
+                        should_turn = True
+                        reason = (
+                            f"M2={ctx.s3_m2_last_dist_cm:.0f}cm + Table Face CONFIRMED "
+                            f"(t={state_elapsed:.1f}s, wait={face_wait_s:.1f}s, Alt={cur_alt}cm)"
+                        )
+                    elif face_wait_s >= cfg.V10_S3_FACE_WAIT_MAX_S:
+                        should_turn = True
+                        reason = (
+                            f"M2={ctx.s3_m2_last_dist_cm:.0f}cm + Face scan timeout "
+                            f"({face_wait_s:.1f}s, Alt={cur_alt}cm, face=N)"
+                        )
+                else:
+                    fwd_speed = 0 if m2_hover_wait else -cfg.V10_S3_BACKUP_RC
+                    # 備援條件：若已退到 >=365cm 且過桌後 Marker 2 因極遠淡出，由人臉/計時備援觸發右轉
+                    if (
+                        m2_hover_wait
+                        and table_cleared
+                        and ctx.s3_m2_last_dist_cm >= cfg.S3_M2_NEAR_FINISH_DIST_CM
+                        and (
+                            post_table_s >= cfg.S3_POST_TABLE_AUTO_S
+                            or (ctx.s3_face_seen_time is not None and post_table_s >= 1.5)
+                        )
                     ):
                         should_turn = True
-                        reason = f"Backup timeout near target (M2={ctx.s3_m2_last_dist_cm:.0f}cm, t={state_elapsed:.1f}s)"
-                    else:
-                        fwd_speed = 0
+                        reason = (
+                            f"M2 near 400cm ({ctx.s3_m2_last_dist_cm:.0f}cm) faded + table cleared "
+                            f"(post_tbl={post_table_s:.1f}s, face={'Y' if ctx.s3_face_seen_time else 'N'})"
+                        )
+                    elif state_elapsed >= cfg.S3_MAX_BACKUP_S:
+                        if ctx.s3_m2_last_dist_cm >= cfg.S3_M2_NEAR_FINISH_DIST_CM or (
+                            table_cleared and post_table_s >= cfg.S3_POST_TABLE_AUTO_S
+                        ):
+                            should_turn = True
+                            reason = f"Backup timeout near target (M2={ctx.s3_m2_last_dist_cm:.0f}cm, t={state_elapsed:.1f}s)"
+                        else:
+                            fwd_speed = 0
 
                 m2_tag = (
                     f"M2:{m2_pose['dist']:.0f}/{cfg.S3_TARGET_WALL_DIST_CM:.0f}cm"
@@ -1837,12 +1893,23 @@ def main():
                     else f"M2:LOST({ctx.s3_m2_lost_frames}f,last={ctx.s3_m2_last_dist_cm:.0f})"
                 )
                 tbl_tag = f"POST-TBL {post_table_s:.1f}s" if table_cleared else ("OVER-TBL" if ctx.s3_table_dipped else "PRE-TBL")
-                if m2_hover_wait and not should_turn:
-                    status_text = f"S3 HOVER (M2 Lost) [{m2_tag}|{tbl_tag}] H:{height_cm} ToF:{tof_cm}"
+                face_tag = (
+                    f"CONFIRMED({faces[0].dist_cm:.0f}cm)"
+                    if (ctx.s3_face_seen_time is not None and faces)
+                    else ("CONFIRMED" if ctx.s3_face_seen_time is not None else (f"{faces[0].dist_cm:.0f}cm" if faces else "none"))
+                )
+                if ctx.s3_m2_arrived_ts is not None and not should_turn:
+                    face_wait_s = now - ctx.s3_m2_arrived_ts
+                    status_text = (
+                        f"S3 Scan Table Face [{m2_tag}|wait={face_wait_s:.1f}/{cfg.V10_S3_FACE_WAIT_MAX_S:.1f}s] "
+                        f"Alt:{cur_alt}->{s3_target_alt}cm | Face:{face_tag}"
+                    )
+                elif m2_hover_wait and not should_turn:
+                    status_text = f"S3 HOVER (M2 Lost) [{m2_tag}|{tbl_tag}] Alt:{cur_alt}->{s3_target_alt}cm"
                 else:
                     status_text = (
                         f"S3 Backing [{m2_tag}|{tbl_tag}] ({state_elapsed:.1f}s) | "
-                        f"Face:{f'{faces[0].dist_cm:.0f}cm' if faces else 'none'} | H:{height_cm} ToF:{tof_cm}"
+                        f"Face:{face_tag} | Alt:{cur_alt}->{s3_target_alt}cm"
                     )
                 debug_detail = status_text
 
@@ -1861,9 +1928,9 @@ def main():
             elif ctx.state == S4_ROTATE_90:
                 yaw_err = wrap_deg(ctx.stage4_yaw - curr_yaw)
                 yaw_cmd = turn_yaw_pid.update(yaw_err)
-                # 旋轉同時從桌上方 (~125cm) 降至 88cm，剛好迎面正對離地 85cm 的板前 Marker 3！
+                # 旋轉同時微調至 88cm，剛好迎面正對離地 85cm 的板前 Marker 3！
                 up_speed = height_hold_rc(
-                    cur_alt, cfg.S3_POST_FACE_ALT_CM, tol_cm=10.0, kp=0.7, min_rc=13, max_rc=18
+                    cur_alt, cfg.S3_POST_FACE_ALT_CM, tol_cm=10.0, kp=0.8, min_rc=14, max_rc=22
                 )
 
                 if abs(yaw_err) <= cfg.S4_YAW_TOL_DEG:
@@ -1873,11 +1940,11 @@ def main():
 
                 status_text = (
                     f"S4 Rotate CW 90: Curr={curr_yaw:.0f} -> Target={ctx.stage4_yaw:.0f} "
-                    f"(Err={yaw_err:+.0f}, {ctx.confirm_counter}/{cfg.S4_YAW_CONFIRM_FRAMES})"
+                    f"(Err={yaw_err:+.0f}, {ctx.confirm_counter}/{cfg.V10_S4_YAW_CONFIRM_FRAMES})"
                 )
                 debug_detail = status_text
 
-                if active_auto and (ctx.confirm_counter >= cfg.S4_YAW_CONFIRM_FRAMES or state_elapsed >= 5.5):
+                if active_auto and (ctx.confirm_counter >= cfg.V10_S4_YAW_CONFIRM_FRAMES or state_elapsed >= 5.0):
                     reset_all_pids(aruco_pids, follower)
                     ctx.enter_state(
                         S4_ALIGN_M3, now,
@@ -1900,22 +1967,22 @@ def main():
                     yaw_cmd = safe_aruco_yaw_cmd(m3_pose["dist"], yaw_diff, curr_yaw, ctx.stage4_yaw, yaw_pid)
 
                     ok_m3 = (
-                        abs(m3_pose["x_err"]) <= 12.0
-                        and abs(z_err) <= 18.0
-                        and abs(yaw_diff) <= 10.0
+                        abs(m3_pose["x_err"]) <= cfg.V9_S4_M3_X_TOL_CM
+                        and abs(z_err) <= cfg.V9_S4_M3_Z_TOL_CM
+                        and abs(yaw_diff) <= cfg.V9_S4_M3_YAW_TOL_DEG
                     )
                     if ok_m3:
-                        ctx.confirm_counter = min(cfg.S4_M3_CONFIRM_FRAMES, ctx.confirm_counter + 1)
+                        ctx.confirm_counter = min(cfg.V9_S4_M3_CONFIRM_FRAMES, ctx.confirm_counter + 1)
                     else:
                         ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
 
                     status_text = (
                         f"S4 Align Board M{cfg.ARUCO_ID_S4_BOARD} Z:{m3_pose['dist']:.0f} "
-                        f"X:{m3_pose['x_err']:+.0f} Yaw:{yaw_diff:+.0f} ({ctx.confirm_counter}/{cfg.S4_M3_CONFIRM_FRAMES})"
+                        f"X:{m3_pose['x_err']:+.0f} Yaw:{yaw_diff:+.0f} ({ctx.confirm_counter}/{cfg.V9_S4_M3_CONFIRM_FRAMES})"
                     )
                     debug_detail = status_text
 
-                    if active_auto and ctx.confirm_counter >= cfg.S4_M3_CONFIRM_FRAMES:
+                    if active_auto and ctx.confirm_counter >= cfg.V9_S4_M3_CONFIRM_FRAMES:
                         ctx.s4_m3_align_dist_cm = float(m3_pose["dist"])
                         ctx.stage4_yaw = wrap_deg(curr_yaw + yaw_diff)
                         reset_all_pids(aruco_pids, follower)
@@ -1927,7 +1994,7 @@ def main():
                     ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
                     yaw_err = wrap_deg(ctx.stage4_yaw - curr_yaw)
                     yaw_cmd = int(max(-20, min(20, round(yaw_err * cfg.YAW_HOLD_KP))))
-                    if state_elapsed >= cfg.S4_M3_TIMEOUT_S:
+                    if state_elapsed >= cfg.V8_S4_M3_TIMEOUT_S:
                         # §2.2 沒看到 Marker 3 逾時改為安全懸停，絕不盲降穿板！
                         lr_speed, fwd_speed, up_speed = 0, 0, 0
                         status_text = (
@@ -1935,14 +2002,26 @@ def main():
                         )
                     else:
                         up_speed = height_hold_rc(
-                            cur_alt, float(cfg.S4_BOARD_HEIGHT_CM), tol_cm=10.0, kp=0.7, min_rc=13, max_rc=16
+                            cur_alt, float(cfg.S4_BOARD_HEIGHT_CM), tol_cm=10.0, kp=0.7,
+                            min_rc=cfg.V8_S4_DESCEND_MIN_RC, max_rc=18,
                         )
-                        fwd_speed = cfg.S4_M3_SEARCH_FWD_RC if state_elapsed < 3.5 else 0
-                        status_text = f"S4 Searching Board M{cfg.ARUCO_ID_S4_BOARD} ({state_elapsed:.1f}s/{cfg.S4_M3_TIMEOUT_S:.1f}s) | IDs:{ids_seen_list}"
+                        # v8 (2202 F:3190..3354): 若已看到板後的 Marker 4 卻沒看到板前 Marker 3，
+                        # 代表機身過近/過右正看穿板子 B！嚴禁再 FB=+12 往前飛過板子，改溫和後退並微左尋回 M3。
+                        if cfg.ARUCO_ID_LAND in ids_seen_list:
+                            fwd_speed = cfg.V8_S4_M3_BACKOFF_RC if state_elapsed < 4.5 else 0
+                            lr_speed = -12 if (1.5 <= state_elapsed < 4.5) else 0
+                            search_tag = "BACKOFF(see M4)"
+                        else:
+                            fwd_speed = 10 if state_elapsed < 3.0 else 0
+                            search_tag = "FWD"
+                        status_text = (
+                            f"S4 Searching Board M{cfg.ARUCO_ID_S4_BOARD} [{search_tag}] "
+                            f"({state_elapsed:.1f}s/{cfg.V8_S4_M3_TIMEOUT_S:.1f}s) | IDs:{ids_seen_list}"
+                        )
                     debug_detail = status_text
 
             elif ctx.state == S4_DESCEND_BOARD:
-                # §2.2 板子 B 實測：橫桿 33cm、板下緣 72cm、洞高 39cm -> 目標 ToF=53cm，嚴格要求 46<=ToF<=60cm 才准穿洞！
+                # §2.2 板子 B 實測：橫桿 33cm、板下緣 72cm、洞高 39cm -> 目標 ToF=53cm，嚴格要求 46<=ToF<=58cm 才准穿洞！
                 yaw_err = wrap_deg(ctx.stage4_yaw - curr_yaw)
                 yaw_cmd = int(max(-20, min(20, round(yaw_err * cfg.YAW_HOLD_KP))))
                 in_hole_window = cfg.S4_LOW_HOLD_MIN_TOF <= tof_cm <= cfg.S4_LOW_HOLD_MAX_TOF
@@ -1952,18 +2031,18 @@ def main():
                     ctx.confirm_counter += 1
                     up_speed = 0
                 elif descend_timed_out:
-                    # §2.2 逾時改為懸停等待，絕不在 ToF>60cm 或 <46cm 時強行穿洞！
+                    # §2.2 逾時改為懸停等待，絕不在 ToF>58cm 或 <46cm 時強行穿洞！
                     ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
                     up_speed = 0
                 elif 0 < tof_cm < 300:
                     ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
                     up_speed = height_hold_rc(
                         float(tof_cm), float(cfg.S3_LOW_TARGET_TOF_CM),
-                        tol_cm=4.0, kp=0.85, min_rc=13, max_rc=cfg.S3_DESCEND_RC,
+                        tol_cm=4.0, kp=0.95, min_rc=cfg.V10_S4_DESCEND_MIN_RC, max_rc=cfg.V10_S4_DESCEND_RC,
                     )
                 else:
                     ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
-                    up_speed = -cfg.S3_DESCEND_RC
+                    up_speed = -cfg.V10_S4_DESCEND_RC
 
                 if descend_timed_out and not in_hole_window:
                     status_text = (
@@ -1972,11 +2051,11 @@ def main():
                 else:
                     status_text = (
                         f"S4 Descend Board Hole: ToF={tof_cm}cm->{cfg.S3_LOW_TARGET_TOF_CM}cm "
-                        f"[{cfg.S4_LOW_HOLD_MIN_TOF}..{cfg.S4_LOW_HOLD_MAX_TOF}] ({ctx.confirm_counter}/{cfg.S3_DESCEND_CONFIRM_FRAMES})"
+                        f"[{cfg.S4_LOW_HOLD_MIN_TOF}..{cfg.S4_LOW_HOLD_MAX_TOF}] ({ctx.confirm_counter}/{cfg.V10_S4_DESCEND_CONFIRM_FRAMES})"
                     )
                 debug_detail = f"DescendBoard ToF={tof_cm} H={height_cm} inWin={in_hole_window} t={state_elapsed:.1f}s"
 
-                if active_auto and in_hole_window and ctx.confirm_counter >= cfg.S3_DESCEND_CONFIRM_FRAMES:
+                if active_auto and in_hole_window and ctx.confirm_counter >= cfg.V10_S4_DESCEND_CONFIRM_FRAMES:
                     doll_det.reset_votes()
                     ctx.stage4_doll = None
                     ctx.land_side = None
@@ -2107,7 +2186,7 @@ def main():
                 lr_speed, fwd_speed = 0, 0
 
                 if s4_alt < cfg.S4_VANTAGE_HEIGHT_CM - 10:
-                    up_speed = cfg.S4_VANTAGE_CLIMB_RC
+                    up_speed = cfg.V10_S4_VANTAGE_CLIMB_RC
                 else:
                     if ctx.s4_vantage_reached_ts is None:
                         ctx.s4_vantage_reached_ts = now
@@ -2187,11 +2266,11 @@ def main():
 
                         lr_speed = x_pid.update(m4_pose["x_err"])
                         up_speed = y_pid.update(m4_pose["y_err"])
-                        # v7: 近距分級限速 (<=110cm限14, <=80cm限10) + 收嚴 XY 優先對齊 (|Y|>10cm 暫停前進)，防 1843 F:4958 切底框！
+                        # v10: 近距分級限速 (<=110cm限16, <=80cm限11) + 保留 XY 優先對齊，兼顧速度與防切底框
                         if m4_pose["dist"] <= cfg.S4_APPROACH_SLOW_DIST_CM:
-                            raw_fb = z_pid.update(z_err, custom_max=10)
+                            raw_fb = z_pid.update(z_err, custom_max=cfg.V10_S4_APPROACH_SLOW_MAX)
                         elif m4_pose["dist"] <= cfg.S4_APPROACH_NEAR_DIST_CM:
-                            raw_fb = z_pid.update(z_err, custom_max=14)
+                            raw_fb = z_pid.update(z_err, custom_max=cfg.V10_S4_APPROACH_NEAR_MAX)
                         else:
                             raw_fb = z_pid.update(z_err)
 
@@ -2219,18 +2298,18 @@ def main():
                             and over_table
                         )
                         if is_centered:
-                            ctx.confirm_counter = min(cfg.LAND_CONFIRM_FRAMES, ctx.confirm_counter + 1)
+                            ctx.confirm_counter = min(cfg.V10_LAND_CONFIRM_FRAMES, ctx.confirm_counter + 1)
                         else:
                             ctx.confirm_counter = max(0, ctx.confirm_counter - 1)
 
                         tbl_ok_str = "Tbl:OK" if over_table else f"Tbl:NO(H-T={height_cm - tof_cm})"
                         status_text = (
                             f"S4 Align {side.upper()} M{cfg.ARUCO_ID_LAND}(x{m4_cnt}) Z:{m4_pose['dist']:.0f}/{cfg.S4_LAND_TARGET_DIST:.0f} "
-                            f"X:{m4_pose['x_err']:+.0f} Y:{m4_pose['y_err']:+.0f} {tbl_ok_str} ({ctx.confirm_counter}/{cfg.LAND_CONFIRM_FRAMES})"
+                            f"X:{m4_pose['x_err']:+.0f} Y:{m4_pose['y_err']:+.0f} {tbl_ok_str} ({ctx.confirm_counter}/{cfg.V10_LAND_CONFIRM_FRAMES})"
                         )
                         debug_detail = status_text
 
-                        if active_auto and ctx.confirm_counter >= cfg.LAND_CONFIRM_FRAMES:
+                        if active_auto and ctx.confirm_counter >= cfg.V10_LAND_CONFIRM_FRAMES:
                             lr_speed, fwd_speed, up_speed, yaw_cmd = 0, 0, 0, 0
                             ctx.enter_state(
                                 MISSION_DONE, now,
@@ -2414,7 +2493,7 @@ def main():
                 )
             ctx.last_key = ""
 
-            cv2.imshow("Final v12 REC (EAB06 4-Stage Autopilot)", display_frame)
+            cv2.imshow("Final v10 REC (EAB06 4-Stage Autopilot)", display_frame)
             if work_mask is not None:
                 cv2.imshow("Binary Mask (Stage 2)", work_mask)
 

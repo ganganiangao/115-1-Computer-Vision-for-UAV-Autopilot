@@ -95,6 +95,7 @@ class FaceDetector:
         every_n_frames: int = cfg.FACE_EVERY_N_FRAMES,
         min_interval_s: float = cfg.FACE_MIN_INTERVAL_S,
         proc_scale: float = cfg.FACE_PROC_SCALE,
+        min_neighbors: int = cfg.FACE_MIN_NEIGHBORS,
         only_best: bool = True,
     ):
         if not os.path.exists(cascade_path):
@@ -112,6 +113,7 @@ class FaceDetector:
         self.every_n_frames = max(1, int(every_n_frames))
         self.min_interval_s = max(0.0, float(min_interval_s))
         self.proc_scale = float(np.clip(proc_scale, 0.25, 1.0))
+        self.min_neighbors = max(1, int(min_neighbors))
         self.only_best = bool(only_best)
         self.face_scale_k = 1.0
 
@@ -166,7 +168,7 @@ class FaceDetector:
         rects, _levels, weights = self.cascade.detectMultiScale3(
             proc_gray,
             scaleFactor=cfg.FACE_SCALE_FACTOR,
-            minNeighbors=cfg.FACE_MIN_NEIGHBORS,
+            minNeighbors=self.min_neighbors,
             minSize=min_sz,
             flags=cv2.CASCADE_SCALE_IMAGE,
             outputRejectLevels=True,
