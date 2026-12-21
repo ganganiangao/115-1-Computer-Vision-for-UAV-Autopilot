@@ -757,6 +757,7 @@ def fallback_match_by_heading(
     max_offset: float = cfg.MAX_OFFSET,
     allow_sharp_turn: bool = False,
     allowed_bands: Optional[List[Tuple[float, float]]] = None,
+    ignore_prev_dist: bool = False,
 ):
     """第二層方向連續性重鎖：逐點過濾有序線段角帶，轉過尖角後直接鎖定合法分支，不再被前段腳干擾成 LOST。"""
     if not tracks or last_tangent is None:
@@ -787,9 +788,9 @@ def fallback_match_by_heading(
             if dot < min_dot:
                 continue
         dist_prev = float(np.linalg.norm(path[idx] - last_anchor)) if last_anchor is not None else dist_c
-        if allow_sharp_turn and dist_prev > 85.0:
+        if allow_sharp_turn and not ignore_prev_dist and dist_prev > 85.0:
             continue
-        score = dist_c * 0.65 + dist_prev * 0.35 + (1.0 - max(0.0, dot)) * 35.0
+        score = dist_c * (0.90 if ignore_prev_dist else 0.65) + dist_prev * (0.10 if ignore_prev_dist else 0.35) + (1.0 - max(0.0, dot)) * 35.0
         if score < best_score:
             best, best_score = (track, idx), score
     return best
@@ -930,6 +931,10 @@ def follow(
     min_move_rc: float = cfg.MIN_MOVE_RC,
     max_total_rc: float = cfg.MAX_TOTAL_RC,
     unlock_speed: bool = False,
+    corner_brake: bool = False,
+    upcoming_fork_dist: Optional[float] = None,
+    diag_cruise_rc: Optional[float] = None,
+    corr_limit_override: Optional[float] = None,
 ) -> Plan:
     """沿前視方向推進 + 強阻尼法向 PID 置中；高偏移時平順降速邊走邊修，v8 加入單向不倒退與單軸死區補償。"""
     anchor = path[index]
@@ -983,11 +988,59 @@ def follow(
     normal = np.array([-tangent[1], tangent[0]])
     raw_error = float(np.dot(anchor - center, normal))
     scaled_error = raw_error * dist_scale
-    corr_lim = float(cfg.V8_CORRECTION_LIMIT) if no_backtrack else float(cfg.CORRECTION_LIMIT)
+    if corr_limit_override is not None:
+        corr_lim = float(corr_limit_override)
+    else:
+        corr_lim = float(cfg.V8_CORRECTION_LIMIT) if no_backtrack else float(cfg.CORRECTION_LIMIT)
     correction = pid.update(scaled_error, normal, time.monotonic(), correction_limit=corr_lim)
 
     slow = bend or near_fork or (offset > cfg.SLOW_OFFSET_THRESH) or (remaining < 2 * cfg.LOOKAHEAD)
-    speed = eff_slow if slow else float(cruise_rc)
+    braking = False
+    base_cruise = float(cruise_rc)
+    if corner_brake:
+        # v12: 斜線段專用巡航上限（抑制 LR+UD 雙軸耦合衝出與撞頂棚）
+        if diag_cruise_rc is not None and abs(float(tangent[0])) >= 0.32 and abs(float(tangent[1])) >= 0.32:
+            base_cruise = min(base_cruise, float(diag_cruise_rc))
+        # v12: 遠距前瞻 115px (~0.9s) 偵測即將到來的轉角或三岔口，提前線性減速根除高速衝過頭！
+        d_turn: Optional[float] = None
+        if upcoming_fork_dist is not None and upcoming_fork_dist >= 0.0:
+            d_turn = float(upcoming_fork_dist)
+        t_now_vec = local_tangent(path, index, step=14)
+        for probe in (45, 70, 95, int(cfg.V12_BRAKE_LOOKAHEAD_PX)):
+            if probe > remaining:
+                break
+            p_ahead = path[index + probe]
+            straight_ratio = float(np.linalg.norm(p_ahead - anchor)) / float(probe)
+            t_ahead = local_tangent(path, index + probe, step=14)
+            ang_turn = (
+                t_now_vec is not None
+                and t_ahead is not None
+                and float(np.dot(t_now_vec, t_ahead)) < 0.85
+            )
+            if straight_ratio < 0.945 or ang_turn:
+                d_turn = float(probe) if d_turn is None else min(d_turn, float(probe))
+                break
+
+        if slow:
+            if near_fork or (d_turn is not None and d_turn <= 36.0):
+                speed = min(eff_slow, float(cfg.V12_CORNER_MIN_RC))
+            else:
+                speed = eff_slow
+        elif d_turn is not None and d_turn <= float(cfg.V12_BRAKE_LOOKAHEAD_PX):
+            braking = True
+            near_px = float(cfg.V12_BRAKE_NEAR_PX)
+            far_px = float(cfg.V12_BRAKE_LOOKAHEAD_PX)
+            if d_turn <= 36.0:
+                speed = min(eff_slow, float(cfg.V12_CORNER_MIN_RC))
+            elif d_turn <= near_px:
+                speed = eff_slow
+            else:
+                frac = (d_turn - near_px) / max(1.0, far_px - near_px)
+                speed = eff_slow + frac * max(0.0, base_cruise - eff_slow)
+        else:
+            speed = base_cruise
+    else:
+        speed = eff_slow if slow else base_cruise
 
     if offset > cfg.SLOW_OFFSET_THRESH:
         span = max(20.0, float(center_only_off - cfg.SLOW_OFFSET_THRESH))
@@ -1018,8 +1071,9 @@ def follow(
         )
 
     rc = apply_tello_deadzone(vx_img, vy_img, min_speed=min_move_rc, max_total=max_total_rc)
+    status_str = "TRACE SLOW" if slow else ("TRACE BRAKE" if braking else "TRACE")
     return Plan(
-        "TRACE SLOW" if slow else "TRACE",
+        status_str,
         rc, path, anchor, target,
         cross_error=raw_error,
         correction=correction,
@@ -1233,7 +1287,23 @@ class AstraLineFollower:
                 best, best_score = (tr, idx), score
         return best
 
-    def check_fork(self, track: Track, index: int, allow_blocked_start: bool = False):
+    def _is_fork_allowed_for_seg(self, name: str, route: Optional[str], segment_guard: bool) -> bool:
+        """v12: 過濾與當前賽段不符的亂序假岔口（根除 2010 F:715 在 Seg1 Marker 1 黑框誤鎖 Seg6 的 BASE -> LEFT！）。"""
+        if not segment_guard or not route:
+            return True
+        min_seg = FORK_MIN_SEGMENT.get(route, {}).get(name)
+        if min_seg is None:
+            return True
+        return min_seg <= self.seg_idx + 1
+
+    def check_fork(
+        self,
+        track: Track,
+        index: int,
+        allow_blocked_start: bool = False,
+        route: Optional[str] = None,
+        segment_guard: bool = False,
+    ):
         path = track.points
         if self.locked_fork is not None:
             matches = [(i, name) for i, name in track.forks if name == self.locked_fork]
@@ -1256,6 +1326,8 @@ class AstraLineFollower:
             return False, "UNKNOWN FORK - HOVER", path[0]
 
         for i, name in track.forks:
+            if not self._is_fork_allowed_for_seg(name, route, segment_guard):
+                continue
             limit = cfg.FORK_DISTANCE + (cfg.MAX_SHIFT if self.pending_fork == name else 0)
             if -cfg.LOOKAHEAD <= i - index <= limit:
                 if name != self.pending_fork:
@@ -1291,6 +1363,9 @@ class AstraLineFollower:
         unlock_speed: bool = False,
         bypass_unknown_frames: int = cfg.UNKNOWN_FORK_BYPASS_FRAMES,
         smart_blocked_start: bool = False,
+        corner_brake: bool = False,
+        diag_cruise_rc: Optional[float] = None,
+        corr_limit_override: Optional[float] = None,
     ) -> Tuple[Plan, bool]:
         t_now = time.monotonic() if now is None else now
         if self.seg_enter_time is None:
@@ -1331,6 +1406,7 @@ class AstraLineFollower:
                         tracks, self.last_anchor, self.last_tangent, center,
                         max_offset=eff_max_off, allow_sharp_turn=True,
                         allowed_bands=allowed_bands,
+                        ignore_prev_dist=(corner_brake and self.lost_frames >= 12),
                     )
                 if match is not None:
                     relocked = True
@@ -1396,7 +1472,10 @@ class AstraLineFollower:
                         auto_allow_bstart = True
 
         allowed, label, joint = self.check_fork(
-            track, index, allow_blocked_start=auto_allow_bstart
+            track, index,
+            allow_blocked_start=auto_allow_bstart,
+            route=route,
+            segment_guard=(segment_guard and corner_brake),
         )
         if not allowed:
             if "UNKNOWN FORK" in label:
@@ -1472,6 +1551,16 @@ class AstraLineFollower:
             if (no_backtrack and allow_next_after and sign_tbl and self.seg_idx + 1 < len(sign_tbl))
             else None
         )
+        upcoming_fork_dist: Optional[float] = None
+        if corner_brake:
+            for fi, fname in track.forks:
+                if fi >= index and self._is_fork_allowed_for_seg(fname, route, segment_guard):
+                    d_f = float(fi - index)
+                    upcoming_fork_dist = d_f if upcoming_fork_dist is None else min(upcoming_fork_dist, d_f)
+            if track.blocked_end:
+                d_end = float(len(path) - 1 - index)
+                upcoming_fork_dist = d_end if upcoming_fork_dist is None else min(upcoming_fork_dist, d_end)
+
         plan = follow(
             path, index, center, self.pid, joint is not None,
             cruise_rc, slow_rc, center_only_off, dist_scale=dist_scale,
@@ -1483,6 +1572,10 @@ class AstraLineFollower:
             min_move_rc=min_move_rc,
             max_total_rc=max_total_rc,
             unlock_speed=unlock_speed,
+            corner_brake=corner_brake,
+            upcoming_fork_dist=upcoming_fork_dist,
+            diag_cruise_rc=diag_cruise_rc,
+            corr_limit_override=corr_limit_override,
         )
         # LINE END 狀態同樣不覆寫 self.previous，防突刺尖端污染波形指紋
         if "LINE END" not in plan.status:
