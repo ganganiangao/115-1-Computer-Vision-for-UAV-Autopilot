@@ -579,6 +579,31 @@ FORK_MIN_SEGMENT = {
     },
 }
 
+# v9 各賽段最小停留門檻 (min_sec, min_on_seg_frames)：
+# 未達標前不解鎖下一段角帶（除非確認通過該段對應的真三岔口），徹底杜絕：
+#  (1) 1834 F:879：剛入 S2_LEFT 於 Marker 1 90° 轉角 (-135°) 誤跳 Seg3:S3_UP_LEFT_1
+#  (2) 1834 F:1215：剛入 S4_RIGHT 僅 0.6s 踩回舊腳 S3_UP_LEFT_1（與 S5 同向！）誤跳 Seg5 整段跳過右翼
+SEGMENT_MIN_DWELL = {
+    "gingerbread": [
+        (1.2, 18),  # Seg1 S1_UP (實測 3.1~3.9s)
+        (1.8, 25),  # Seg2 S2_LEFT (實測 3.6~4.5s；見 RIGHT->UP-LEFT 真岔口可即時推進)
+        (2.2, 30),  # Seg3 S3_UP_LEFT_1 (實測 4.5~5.9s)
+        (1.6, 24),  # Seg4 S4_RIGHT (實測 2.9~4.5s；必完全飛離 < 尖角才解鎖 S5_UP_LEFT_2)
+        (2.2, 30),  # Seg5 S5_UP_LEFT_2 (實測 7.0s；見 PEAK->DOWN 真岔口可即時推進)
+        (2.5, 35),  # Seg6 S6_DOWN (實測 7.4~11.4s；見 BASE->LEFT 真岔口可即時推進)
+        (0.0, 0),   # Seg7 S7_LEFT_END
+    ],
+    "snorlax": [
+        (1.2, 18),  # Seg1 S1_UP
+        (2.0, 28),  # Seg2 S2_LEFT (見 BASE->UP 真岔口可即時推進)
+        (2.5, 35),  # Seg3 S3_UP_TRUNK (見 PEAK->DOWN-LEFT 真岔口可即時推進)
+        (2.2, 30),  # Seg4 S4_DOWN_LEFT_1
+        (1.6, 24),  # Seg5 S5_RIGHT (必完全飛離 < 尖角才解鎖 S6_DOWN_LEFT_2)
+        (2.0, 28),  # Seg6 S6_DOWN_LEFT_2 (見 LEFT-DIAG->LEFT 真岔口可即時推進)
+        (0.0, 0),   # Seg7 S7_LEFT_END
+    ],
+}
+
 
 def _angle_in_band(deg: float, band: Tuple[float, float]) -> bool:
     lo, hi = band
@@ -1008,6 +1033,8 @@ class AstraLineFollower:
         self.last_anchor_err = np.array([0.0, 0.0])
         self.seg_idx = 0
         self.next_seg_hits = 0
+        self.seg_enter_time: Optional[float] = None
+        self.seg_on_frames = 0
         self.pid.reset()
 
     def current_segment_label(self, route: Optional[str]) -> str:
@@ -1017,13 +1044,41 @@ class AstraLineFollower:
         idx = max(0, min(len(segs) - 1, self.seg_idx))
         return f"Seg{idx + 1}/7:{segs[idx][0]}"
 
-    def _allowed_bands(self, route: Optional[str]) -> Optional[List[Tuple[float, float]]]:
+    def _is_next_segment_unlocked(
+        self,
+        route: Optional[str],
+        now: float,
+        segment_guard: bool = False,
+        fork_label: str = "",
+    ) -> bool:
+        segs = ROUTE_SEGMENTS.get(route or "")
+        if not segs or self.seg_idx >= len(segs) - 1:
+            return False
+        if not segment_guard:
+            return True
+        # 若當前已確認/鎖定對應下一賽段的真三岔口（僅允許 +1 段），立即解鎖
+        fmap = FORK_MIN_SEGMENT.get(route or "", {})
+        active_fork = fork_label or (self.locked_fork or "")
+        if active_fork and fmap.get(active_fork) == self.seg_idx + 1:
+            return True
+        dwell_tbl = SEGMENT_MIN_DWELL.get(route or "")
+        if not dwell_tbl:
+            return True
+        min_sec, min_frames = dwell_tbl[max(0, min(len(dwell_tbl) - 1, self.seg_idx))]
+        elapsed = (now - self.seg_enter_time) if self.seg_enter_time is not None else 0.0
+        return elapsed >= min_sec and self.seg_on_frames >= min_frames
+
+    def _allowed_bands(
+        self,
+        route: Optional[str],
+        allow_next: bool = True,
+    ) -> Optional[List[Tuple[float, float]]]:
         segs = ROUTE_SEGMENTS.get(route or "")
         if not segs:
             return None
         idx = max(0, min(len(segs) - 1, self.seg_idx))
         bands = [segs[idx][1]]
-        if idx + 1 < len(segs):
+        if allow_next and idx + 1 < len(segs):
             bands.append(segs[idx + 1][1])
         return bands
 
@@ -1031,14 +1086,15 @@ class AstraLineFollower:
         self,
         route: Optional[str],
         tan: Optional[np.ndarray],
+        allow_next: bool = True,
     ) -> Optional[Tuple[int, int]]:
-        """回傳當前應套用的單向不倒退符號限制；若前視切線已切入下一段角帶，自動改採下一段規則以順暢過彎。"""
+        """回傳當前應套用的單向不倒退符號限制；僅在下一段已解鎖且前視切線切入下一段角帶時才切換規則。"""
         segs = ROUTE_SEGMENTS.get(route or "")
         sign_tbl = SEGMENT_NO_BACKTRACK.get(route or "")
         if not segs or not sign_tbl:
             return None
         idx = max(0, min(len(segs) - 1, self.seg_idx))
-        if tan is not None and idx + 1 < len(segs):
+        if allow_next and tan is not None and idx + 1 < len(segs):
             deg = float(math.degrees(math.atan2(float(tan[1]), float(tan[0]))))
             if _angle_in_band(deg, segs[idx + 1][1]) and not _angle_in_band(deg, segs[idx][1]):
                 return sign_tbl[idx + 1]
@@ -1050,30 +1106,69 @@ class AstraLineFollower:
         tan: Optional[np.ndarray],
         fork_label: str = "",
         confirm_hits: int = 4,
+        segment_guard: bool = False,
+        now: Optional[float] = None,
+        relocked: bool = False,
+        tan_fwd: Optional[np.ndarray] = None,
     ) -> None:
         segs = ROUTE_SEGMENTS.get(route or "")
         if not segs:
             return
-        # 若剛通過已知岔口，立即推進至該岔口對應的最低段數
+        t_now = time.monotonic() if now is None else now
+        if self.seg_enter_time is None:
+            self.seg_enter_time = t_now
+
+        # 累計在本段內的穩定追蹤幀數（非 relock 且切線落在本段角帶內）
+        cur_band = segs[max(0, min(len(segs) - 1, self.seg_idx))][1]
+        if not relocked and tan is not None:
+            cur_deg = float(math.degrees(math.atan2(float(tan[1]), float(tan[0]))))
+            if _angle_in_band(cur_deg, cur_band):
+                self.seg_on_frames += 1
+
+        # 若剛通過已知真岔口，推進至該岔口對應賽段（segment_guard 模式僅允許 +1 段，杜絕雜訊岔口跨段瞬移！）
         if fork_label:
             fmap = FORK_MIN_SEGMENT.get(route or "", {})
             min_seg = fmap.get(fork_label)
-            if min_seg is not None and min_seg > self.seg_idx:
-                self.seg_idx = min_seg
-                self.next_seg_hits = 0
-                return
+            if min_seg is not None:
+                valid_jump = (min_seg == self.seg_idx + 1) if segment_guard else (min_seg > self.seg_idx)
+                if valid_jump:
+                    self.seg_idx = min_seg
+                    self.next_seg_hits = 0
+                    self.seg_enter_time = t_now
+                    self.seg_on_frames = 0
+                    return
         if tan is None or self.seg_idx >= len(segs) - 1:
             return
+
+        if segment_guard:
+            # 嚴格防早跳：重鎖幀不推進、未過最小停留期不推進、90° 轉角偽斜線不推進
+            if relocked or not self._is_next_segment_unlocked(route, t_now, segment_guard=True, fork_label=fork_label):
+                self.next_seg_hits = 0
+                return
+
         deg = float(math.degrees(math.atan2(float(tan[1]), float(tan[0]))))
-        cur_band = segs[self.seg_idx][1]
         nxt_band = segs[self.seg_idx + 1][1]
         in_cur = _angle_in_band(deg, cur_band)
         in_nxt = _angle_in_band(deg, nxt_band)
-        if in_nxt and not in_cur:
+
+        # v9 雙切線直線驗證：確保當前點與前方 12px 皆穩定在下一賽段方向且共線（拒絕 90° 轉角 -135° 誤跳）
+        straight_ok = True
+        if segment_guard:
+            if tan_fwd is None:
+                straight_ok = False
+            else:
+                deg_f = float(math.degrees(math.atan2(float(tan_fwd[1]), float(tan_fwd[0]))))
+                in_nxt_f = _angle_in_band(deg_f, nxt_band) and not _angle_in_band(deg_f, cur_band)
+                dot_f = float(np.dot(tan, tan_fwd))
+                straight_ok = in_nxt_f and (dot_f >= cfg.V9_SEG_STRAIGHT_DOT)
+
+        if in_nxt and not in_cur and straight_ok:
             self.next_seg_hits += 1
             if self.next_seg_hits >= confirm_hits:
                 self.seg_idx += 1
                 self.next_seg_hits = 0
+                self.seg_enter_time = t_now
+                self.seg_on_frames = 0
         else:
             self.next_seg_hits = 0
 
@@ -1167,11 +1262,17 @@ class AstraLineFollower:
         route: Optional[str] = None,
         no_backtrack: bool = False,
         drone_alt_cm: Optional[float] = None,
+        segment_guard: bool = False,
+        now: Optional[float] = None,
     ) -> Tuple[Plan, bool]:
+        t_now = time.monotonic() if now is None else now
+        if self.seg_enter_time is None:
+            self.seg_enter_time = t_now
         center = np.array([mask_shape[1] / 2.0, mask_shape[0] / 2.0])
         finish_2d = markers_2d.get(self.end_id)
         relocked = False
-        allowed_bands = self._allowed_bands(route)
+        allow_next = self._is_next_segment_unlocked(route, t_now, segment_guard=segment_guard)
+        allowed_bands = self._allowed_bands(route, allow_next=allow_next)
 
         if self.previous is None:
             start_2d = markers_2d.get(self.start_id)
@@ -1211,7 +1312,9 @@ class AstraLineFollower:
                 self.lost_frames += 1
                 if self.lost_frames <= cfg.LOST_LINE_RECOVER_FRAMES:
                     if no_backtrack:
-                        rec_signs = self._active_no_backtrack_signs(route, self.last_tangent)
+                        rec_signs = self._active_no_backtrack_signs(
+                            route, self.last_tangent, allow_next=allow_next
+                        )
                         if float(np.linalg.norm(self.last_anchor_err)) > 8.0:
                             err_v = self.last_anchor_err / max(1e-3, float(np.linalg.norm(self.last_anchor_err)))
                             if self.last_tangent is not None:
@@ -1278,10 +1381,16 @@ class AstraLineFollower:
             self.unknown_fork_frames = 0
 
         tan = local_tangent(path, index, step=14)
+        tan_fwd = local_tangent(path, min(len(path) - 1, index + 12), step=14)
+        adv_hits = cfg.V9_SEG_CONFIRM_HITS if segment_guard else (2 if no_backtrack else 4)
         self._advance_segment(
             route, tan,
             fork_label=label if joint is not None else "",
-            confirm_hits=2 if no_backtrack else 4,
+            confirm_hits=adv_hits,
+            segment_guard=segment_guard,
+            now=t_now,
+            relocked=relocked,
+            tan_fwd=tan_fwd,
         )
         if tan is not None:
             if self.last_tangent is None or relocked:
@@ -1296,17 +1405,25 @@ class AstraLineFollower:
             and not any(i >= index for i, _ in track.forks)
             and at_finish(path, index, finish_2d)
         )
-        nb_signs = self._active_no_backtrack_signs(route, tan) if no_backtrack else None
+        # 重新檢查下一段解鎖狀態（若剛剛前進至新賽段，立刻封鎖新賽段的下一段！）
+        allow_next_after = self._is_next_segment_unlocked(
+            route, t_now, segment_guard=segment_guard, fork_label=label if joint is not None else ""
+        )
+        nb_signs = (
+            self._active_no_backtrack_signs(route, tan, allow_next=allow_next_after)
+            if no_backtrack
+            else None
+        )
         segs = ROUTE_SEGMENTS.get(route or "")
         sign_tbl = SEGMENT_NO_BACKTRACK.get(route or "")
         next_band = (
             segs[self.seg_idx + 1][1]
-            if (no_backtrack and segs and self.seg_idx + 1 < len(segs))
+            if (no_backtrack and allow_next_after and segs and self.seg_idx + 1 < len(segs))
             else None
         )
         next_signs = (
             sign_tbl[self.seg_idx + 1]
-            if (no_backtrack and sign_tbl and self.seg_idx + 1 < len(sign_tbl))
+            if (no_backtrack and allow_next_after and sign_tbl and self.seg_idx + 1 < len(sign_tbl))
             else None
         )
         plan = follow(
