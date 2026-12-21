@@ -231,6 +231,37 @@ V10_S4_APPROACH_NEAR_MAX = 16 # <=110cm 近距前進上限 (14->16)
 V10_S4_APPROACH_SLOW_MAX = 11 # <=80cm 極近距前進上限 (10->11，保留防切框安全)
 V10_LAND_CONFIRM_FRAMES = 5   # 桌中對齊降落確認幀數 (8->5)
 
+# v11 氣壓偏置自校正 + Stage 2 解除 0.95*chord 隱藏限速 & 消除銳角 UNKNOWN FORK 卡頓 + Stage 3 零過衝平順煞停（根據 2026-12-21-1937_final_v10 全程分析）
+V11_BARO_OFFSET_MIN_CM = -25.0   # 氣壓高度偏置 (ToF - H) 合理下限
+V11_BARO_OFFSET_MAX_CM = 80.0    # 氣壓高度偏置 (ToF - H) 合理上限（1937 實測 +47~+56cm）
+V11_BARO_OBS_REJECT_CM = 18.0    # ToF 突降超過當前估計偏置 18cm 時視為飛越障礙物（不更新偏置）
+
+V11_S1_DESCEND_RC = 42           # 過板後快速降高掃娃娃 (34->42)
+V11_S1_DOLL_SCAN_START_ALT_CM = 150  # 135->150cm 提早 15cm 啟動 Stage 1 娃娃 YOLO 投票
+
+V11_CRUISE_RC = 28               # 解除 0.95*22=21 隱藏限速後的實戰高速巡航（實際比 v10 的 21 快 +33%！）
+V11_SLOW_RC = 20                 # 彎道/岔路實際執行速度（原被 0.95*11 卡死在 15）
+V11_MIN_MOVE_RC = 15             # 最小移動速度
+V11_MAX_TOTAL_RC = 35            # 總合速度上限
+V11_SEG_DWELL_SCALE = 0.68       # 配合實速 +33% 將賽段最小停留門檻縮至 0.68x（仍穩擋 1834 轉角與尖角早跳）
+V11_UNKNOWN_FORK_BYPASS_FRAMES = 6   # 假岔口停頓繞行幀數 (12->6) + 單幀閃爍改衰減不歸零
+
+V11_S3_BACKUP_FAST_RC = 34       # Stage 3 M2<340cm 快速後退飛越桌子
+V11_S3_BACKUP_SLOW_RC = 20       # Stage 3 M2>=340cm 分段減速，消除 1937 滑過 395->423cm 28cm 過衝！
+V11_S3_DECEL_DIST_CM = 340.0     # 開始分段減速的 Marker 2 距離 (cm)
+V11_S3_STOP_DIST_CM = 388.0      # 提前 7cm 煞停使慣性剛好落於 ~395~400cm 正對 Marker 3！
+V11_S3_HOLD_ALT_CM = 132         # 過桌前/過桌中以校正後氣壓穩守 132cm（不再因氣壓偏低衝到 173cm）
+V11_S3_POST_TBL_DESC_MAX_RC = 28 # 過桌後加速降至 100cm 掃桌緣人臉 (22->28)
+
+V11_S4_YAW_MAX_RC = 60           # Stage 4 右轉 90° 最大角速度 (55->60)
+V11_S4_YAW_MIN_RC = 16           # 提高尾段轉向最小速度 (12->16，消除最後 10° 拖 1.0s)
+V11_S4_DESCEND_RC = 38           # 降入板洞口最大速度 (32->38)
+V11_S4_DESCEND_MIN_RC = 18       # 降入洞口尾段最小速度 (16->18，消除最後 13cm 拖 1.5s)
+V11_S4_VANTAGE_HEIGHT_CM = 140   # 過板後快速爬升看雙 M4 目標高度 (145->140cm，配合氣壓校正絕不衝到 183cm)
+V11_S4_VANTAGE_CLIMB_RC = 48     # 過板後快速爬升速度 (42->48)
+V11_S4_APPROACH_NEAR_MAX = 18    # <=110cm 近距前進上限 (16->18)
+V11_S4_APPROACH_SLOW_MAX = 12    # <=80cm 極近距前進上限 (11->12)
+
 # 提速後的強阻尼法向 PID（改善 215114 垂直下降 30 秒龜速問題，同時維持零震盪）
 CRUISE_RC = 24                # 原 18 -> 24（期末計時提速）
 SLOW_RC = 18                  # 原 13 -> 18（彎道/岔路流暢不卡死）

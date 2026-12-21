@@ -44,12 +44,12 @@ if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
 try:
-    from . import config as cfg
+    from . import config_v10 as cfg
     from .doll_detector import AsyncDollDetector
     from .face_detector import FaceDetector
     from .final_recorder import FinalDebugRecorder
     from .tello_cmd import TelloCommandLink
-    from .wall_follower import (
+    from .wall_follower_v10 import (
         AstraLineFollower,
         centerlines,
         estimate_line_width,
@@ -59,12 +59,12 @@ try:
         preprocess_wall_line,
     )
 except ImportError:
-    import config as cfg
+    import config_v10 as cfg
     from doll_detector import AsyncDollDetector
     from face_detector import FaceDetector
     from final_recorder import FinalDebugRecorder
     from tello_cmd import TelloCommandLink
-    from wall_follower import (
+    from wall_follower_v10 import (
         AstraLineFollower,
         centerlines,
         estimate_line_width,

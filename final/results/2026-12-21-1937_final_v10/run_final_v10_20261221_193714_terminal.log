@@ -1,0 +1,422 @@
+[REC] 實驗資料夾: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-21-1937_final_v10
+[REC] 錄製影片檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-21-1937_final_v10\run_final_v10_20261221_193714.mp4
+[REC] 寫入遙測檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-21-1937_final_v10\run_final_v10_20261221_193714.csv
+[REC] 終端機日誌: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-21-1937_final_v10\run_final_v10_20261221_193714_terminal.log
+[CALIB] Loaded Tello calibration from: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\final_autopilot\assets\calibration_result.xml
+C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\final_autopilot\yolov7\models\experimental.py:252: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  ckpt = torch.load(w, map_location=map_location)  # load
+Fusing layers... 
+IDetect.fuse
+C:\Users\user\anaconda3\envs\uav\lib\site-packages\torch\functional.py:534: UserWarning: torch.meshgrid: in an upcoming release, it will be required to pass the indexing argument. (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\builder\windows\pytorch\aten\src\ATen\native\TensorShape.cpp:3596.)
+  return _VF.meshgrid(tensors, **kwargs)  # type: ignore[attr-defined]
+[YOLO] Loaded best.pt on CPU | classes=['Snorlax', 'gingerbread man'] | cls_conf=[0.33, 0.48] | iou=0.65 | img=640 | every=6f/0.22s | warmup=164ms
+==============================================================================
+[SYSTEM] Tello Connected | Bat=90% Temp=65~68°C Pitch=0° Roll=0° Yaw=42° H=0cm ToF=10cm agz=-1001.0 SN=0TQZG9VED003S5
+[FINAL v10] StartState=S1_SEARCH_FACE | Face(scale=0.65,mn=5) | S2(C=29,S=21,dwell=0.80x) | S3(bk=32,faceAlt=100->95cm) | S4M3Tol=(X<=6.5,Yaw<=6.0) | YOLO=OK(CPU 1/6f)
+快捷鍵: [1]起飛 [2]降落 [3]急停 [g]恢復 [f]SDK重連 [m]人工介入 [r]重置 [t]模擬 [7/8/9/0]切階段 [o]卡比獸 [p]薑餅人 [n/b]切狀態 [ESC]急降
+==============================================================================
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+non-existing PPS 0 referenced
+non-existing PPS 0 referenced
+decode_slice_header error
+no frame!
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (4.9s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (5.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[KEY] F:29 0x0d = 其他 | 狀態 S1_SEARCH_FACE
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (6.8s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (7.2s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[KEY] F:53 1 = 起飛 | 狀態 S1_SEARCH_FACE
+[CMD] 發送 takeoff 指令中... (Bat=89% Temp=70~72°C Pitch=0° Roll=0° Yaw=42° H=0cm ToF=10cm agz=-997.0 SN=0TQZG9VED003S5)
+[SDK] pre-takeoff 'command' -> 'ok' | Bat=89% Temp=70~72°C Pitch=0° Roll=0° Yaw=42° H=0cm ToF=10cm agz=-1000.0 SN=0TQZG9VED003S5
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.4s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (0.7s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.1s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.5s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (1.9s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[KEY] F:103 x = 上升 | 狀態 S1_SEARCH_FACE
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.3s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (2.6s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[IDL|STG1:S1_SEARCH_FACE] Forwarding to find face (3.0s) => RC(LR:+0, FB:+0, UD:+0, YAW:-20)
+[SDK] takeoff #1 -> 'ok' (3.07s)
+[INFO] Takeoff complete | StartState=S1_SEARCH_FACE | Wall=? | S4=?(?) | Height=90cm | ToF=142cm | Yaw=42.0°
+
+[TRANSITION] S1_SEARCH_FACE -> S1_CLIMB_BOARD | Face triggered (139cm<=140cm)
+[FLY|STG1:S1_CLIMB_BOARD] Face dist=139.3cm y=88px s=3.6 sk=79% hits=5 => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG1:S1_CLIMB_BOARD] Climb H=100 ToF=156 cnt=0 => RC(LR:+0, FB:+0, UD:+45, YAW:+0)
+[FLY|STG1:S1_CLIMB_BOARD] Climb H=120 ToF=171 cnt=0 => RC(LR:+0, FB:+0, UD:+45, YAW:+0)
+[FLY|STG1:S1_CLIMB_BOARD] Climb H=140 ToF=183 cnt=0 => RC(LR:+0, FB:+0, UD:+45, YAW:+0)
+[FLY|STG1:S1_CLIMB_BOARD] Climb H=150 ToF=193 cnt=0 => RC(LR:+0, FB:+0, UD:+45, YAW:+0)
+
+[TRANSITION] S1_CLIMB_BOARD -> S1_CROSS_BOARD | Alt=204cm reached (1.7s)
+[FLY|STG1:S1_CROSS_BOARD] Cross t=0.1s H=160 ToF=208 PRE-BOARD => RC(LR:+0, FB:+34, UD:+18, YAW:+0)
+[FLY|STG1:S1_CROSS_BOARD] Cross t=0.5s H=170 ToF=217 PRE-BOARD => RC(LR:+0, FB:+34, UD:+18, YAW:+0)
+[FLY|STG1:S1_CROSS_BOARD] Cross t=0.9s H=180 ToF=221 PRE-BOARD => RC(LR:+0, FB:+34, UD:+13, YAW:+0)
+[FLY|STG1:S1_CROSS_BOARD] Cross t=1.3s H=180 ToF=222 PRE-BOARD => RC(LR:+0, FB:+34, UD:+13, YAW:+0)
+[FLY|STG1:S1_CROSS_BOARD] Cross t=1.6s H=180 ToF=221 PRE-BOARD => RC(LR:+0, FB:+34, UD:+13, YAW:+0)
+[FLY|STG1:S1_CROSS_BOARD] Cross t=2.0s H=180 ToF=222 PRE-BOARD => RC(LR:+0, FB:+34, UD:+13, YAW:+0)
+[FLY|STG1:S1_CROSS_BOARD] Cross t=2.4s H=180 ToF=224 PRE-BOARD => RC(LR:+0, FB:+34, UD:+13, YAW:+0)
+[FLY|STG1:S1_CROSS_BOARD] Cross t=2.8s H=180 ToF=225 PRE-BOARD => RC(LR:+0, FB:+34, UD:+13, YAW:+0)
+[FLY|STG1:S1_CROSS_BOARD] Cross t=3.1s H=180 ToF=225 PRE-BOARD => RC(LR:+0, FB:+34, UD:+13, YAW:+0)
+[FLY|STG1:S1_CROSS_BOARD] Cross t=3.5s H=180 ToF=228 PRE-BOARD => RC(LR:+0, FB:+34, UD:+13, YAW:+0)
+[S1] 偵測到白板正上方 (ToF=62cm, H=180cm, t=3.6s)
+[FLY|STG1:S1_CROSS_BOARD] Cross t=3.9s H=180 ToF=226 DIP->CLR(2/4) => RC(LR:+0, FB:+34, UD:+13, YAW:+0)
+[FLY|STG1:S1_CROSS_BOARD] Cross t=4.3s H=180 ToF=240 CLR+0.3s => RC(LR:+0, FB:+34, UD:+13, YAW:+0)
+
+[TRANSITION] S1_CROSS_BOARD -> S1_DESCEND_SCAN_DOLL | Board cleared by ToF dip->clear+buf (t=4.6s, H=190cm, ToF=244cm)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=243 H=190 ToF=243 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=247 H=190 ToF=247 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=243 H=190 ToF=243 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=237 H=180 ToF=237 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=232 H=180 ToF=232 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=226 H=170 ToF=226 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=218 H=160 ToF=218 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=211 H=160 ToF=211 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=203 H=150 ToF=203 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=194 H=140 ToF=194 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=185 H=130 ToF=185 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=171 H=120 ToF=171 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=160 H=110 ToF=160 M1=none Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:+0, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=152 H=100 ToF=152 M1=Z=126 Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:-12, FB:-14, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=143 H=90 ToF=143 M1=Z=125 Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:-12, FB:-20, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=135 H=90 ToF=135 M1=Z=127 Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:-15, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=129 H=80 ToF=129 M1=Z=132 Votes={'snorlax': 0, 'gingerbread': 0} => RC(LR:+0, FB:-10, UD:-34, YAW:+0)
+[FLY|STG1:S1_DESCEND_SCAN_DOLL] ScanDoll TOF=121 H=70 ToF=121 M1=Z=135 Votes={'snorlax': 2, 'gingerbread': 0} => RC(LR:+12, FB:-10, UD:-34, YAW:+0)
+
+[YOLO] 鎖定牆面娃娃路線 = snorlax (votes={'snorlax': 3, 'gingerbread': 0}, Alt=119cm/TOF)
+
+
+[TRANSITION] S1_DESCEND_SCAN_DOLL -> S1_ALIGN_M1 | Doll locked: snorlax (Alt=119cm/TOF) -> Align M1
+[FLY|STG1:S1_ALIGN_M1] M1(n=1) Z:139.2 X:+7.1 Y:+2.8 Yaw:+1.3 Route:snorlax => RC(LR:+12, FB:+30, UD:+0, YAW:+0)
+[FLY|STG1:S1_ALIGN_M1] M1(n=1) Z:141.4 X:+7.6 Y:+5.9 Yaw:+0.3 Route:snorlax => RC(LR:+12, FB:+30, UD:+14, YAW:+0)
+[FLY|STG1:S1_ALIGN_M1] M1(n=1) Z:135.8 X:+5.7 Y:+3.5 Yaw:+0.2 Route:snorlax => RC(LR:+12, FB:+28, UD:+0, YAW:+0)
+[FLY|STG1:S1_ALIGN_M1] M1(n=1) Z:126.7 X:+2.6 Y:+0.2 Yaw:+0.3 Route:snorlax => RC(LR:+0, FB:+20, UD:+0, YAW:+0)
+[FLY|STG1:S1_ALIGN_M1] M1(n=1) Z:114.1 X:-0.7 Y:-2.2 Yaw:-1.2 Route:snorlax => RC(LR:+0, FB:+11, UD:+0, YAW:+0)
+
+[TRANSITION] S1_ALIGN_M1 -> S2_WALL_TRACK | M1 aligned! wall_yaw=40.8°, route=snorlax, ref_w=9.5px
+[FLY|STG2:S2_WALL_TRACK] M1(n=1) Z:100.9 X:-2.9 Y:-4.4 Yaw:-1.2 Route:snorlax => RC(LR:+0, FB:+10, UD:+0, YAW:+0)
+[FLY|STG2:S2_WALL_TRACK] T:0.4s snorlax Seg1/7:S1_UP TRACE SLOW | Trk:6 Cross:-0.9 Corr:-2.8 W:9.1/9.5(x1.03) YawErr:-1.2 => RC(LR:-2, FB:+0, UD:+18, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:0.7s snorlax Seg1/7:S1_UP TRACE SLOW | Trk:4 Cross:-6.6 Corr:-1.6 W:9.7/9.5(x0.98) YawErr:-1.2 => RC(LR:-1, FB:+0, UD:+18, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:1.1s snorlax Seg1/7:S1_UP TRACE SLOW | Trk:4 Cross:-11.3 Corr:-3.6 W:9.9/9.5(x0.96) YawErr:-1.2 => RC(LR:-3, FB:+0, UD:+18, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:1.5s snorlax Seg1/7:S1_UP TRACE SLOW | Trk:4 Cross:-15.0 Corr:-4.2 W:10.2/9.5(x0.93) YawErr:-1.2 => RC(LR:-4, FB:+0, UD:+18, YAW:-2)
+left block unavailable for requested intra mode
+error while decoding MB 0 16, bytestream 3188
+[FLY|STG2:S2_WALL_TRACK] T:1.9s snorlax Seg1/7:S1_UP TRACE SLOW | Trk:2 Cross:-15.9 Corr:-3.5 W:10.1/9.5(x0.94) YawErr:-1.2 => RC(LR:-3, FB:+0, UD:+18, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:2.2s snorlax Seg1/7:S1_UP TRACE SLOW | Trk:2 Cross:-16.6 Corr:-3.2 W:11.1/9.5(x0.86) YawErr:-1.2 => RC(LR:-3, FB:+0, UD:+18, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:2.6s snorlax Seg1/7:S1_UP TRACE SLOW | Trk:2 Cross:-17.4 Corr:-3.7 W:11.4/9.5(x0.83) YawErr:-1.2 => RC(LR:-3, FB:+0, UD:+18, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:3.0s snorlax Seg1/7:S1_UP TRACE SLOW | Trk:2 Cross:-15.4 Corr:-1.9 W:11.5/9.5(x0.83) YawErr:-1.2 => RC(LR:-6, FB:+0, UD:+17, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:3.4s snorlax Seg2/7:S2_LEFT TRACE | Trk:3 Cross:-12.9 Corr:-8.5 W:11.5/9.5(x0.82) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-4, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:3.8s snorlax Seg2/7:S2_LEFT TRACE | Trk:3 Cross:-16.9 Corr:-2.6 W:11.3/9.5(x0.83) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-2, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:4.1s snorlax Seg2/7:S2_LEFT TRACE | Trk:3 Cross:-19.8 Corr:-5.0 W:11.2/9.5(x0.84) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-14, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:4.5s snorlax Seg2/7:S2_LEFT TRACE | Trk:3 Cross:-18.0 Corr:-2.7 W:10.5/9.5(x0.90) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-2, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:4.9s snorlax Seg2/7:S2_LEFT TRACE | Trk:3 Cross:-14.8 Corr:-1.6 W:11.0/9.5(x0.87) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-2, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:5.2s snorlax Seg2/7:S2_LEFT TRACE | Trk:3 Cross:-18.0 Corr:-5.6 W:11.1/9.5(x0.86) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-14, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:5.6s snorlax Seg2/7:S2_LEFT TRACE | Trk:2 Cross:-22.0 Corr:-5.4 W:11.7/9.5(x0.82) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-14, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:6.0s snorlax Seg2/7:S2_LEFT TRACE | Trk:2 Cross:-21.5 Corr:-3.5 W:11.9/9.5(x0.80) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-14, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:6.4s snorlax Seg2/7:S2_LEFT TRACE | Trk:2 Cross:-17.0 Corr:-2.2 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-2, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:6.7s snorlax Seg2/7:S2_LEFT TRACE | Trk:1 Cross:-16.0 Corr:-4.5 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-4, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:7.1s snorlax Seg2/7:S2_LEFT TRACE | Trk:1 Cross:-22.3 Corr:-8.9 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-14, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:7.5s snorlax Seg2/7:S2_LEFT RIGHT -> STRAIGHT | TRACE SLOW | Trk:1 Cross:-26.4 Corr:-10.7 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-9, FB:+0, UD:-16, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:7.9s snorlax Seg2/7:S2_LEFT TRACE | Trk:1 Cross:-30.0 Corr:-5.5 W:12.0/9.5(x0.79) YawErr:-0.2 => RC(LR:-21, FB:+0, UD:-14, YAW:+0)
+[FLY|STG2:S2_WALL_TRACK] T:8.2s snorlax Seg2/7:S2_LEFT TRACE | Trk:1 Cross:-30.6 Corr:-5.0 W:12.0/9.5(x0.79) YawErr:-0.2 => RC(LR:-21, FB:+0, UD:-14, YAW:+0)
+[FLY|STG2:S2_WALL_TRACK] T:8.6s snorlax Seg2/7:S2_LEFT TRACE | Trk:2 Cross:-24.4 Corr:-2.6 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-2, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:9.0s snorlax Seg2/7:S2_LEFT TRACE | Trk:4 Cross:-17.8 Corr:-0.5 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:+0, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:9.3s snorlax Seg2/7:S2_LEFT TRACE | Trk:2 Cross:-13.1 Corr:-0.4 W:12.4/9.5(x0.77) YawErr:-1.2 => RC(LR:-21, FB:-8, UD:+0, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:9.7s snorlax Seg2/7:S2_LEFT TRACE | Trk:2 Cross:-15.9 Corr:-3.9 W:13.4/9.5(x0.71) YawErr:-1.2 => RC(LR:-21, FB:-8, UD:-3, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:10.1s snorlax Seg2/7:S2_LEFT TRACE | Trk:2 Cross:-20.5 Corr:-5.9 W:13.6/9.5(x0.70) YawErr:-1.2 => RC(LR:-21, FB:-8, UD:-14, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:10.5s snorlax Seg2/7:S2_LEFT TRACE | Trk:2 Cross:-11.2 Corr:+2.8 W:13.8/9.5(x0.69) YawErr:-1.2 => RC(LR:-21, FB:-8, UD:+6, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:10.8s snorlax Seg2/7:S2_LEFT TRACE | Trk:1 Cross:-3.6 Corr:+1.0 W:12.6/9.5(x0.75) YawErr:-1.2 => RC(LR:-21, FB:-8, UD:+5, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:11.2s snorlax Seg2/7:S2_LEFT TRACE SLOW | Trk:1 Cross:+0.3 Corr:+0.5 W:12.2/9.5(x0.78) YawErr:-1.2 => RC(LR:-15, FB:+0, UD:+4, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:11.6s snorlax Seg3/7:S3_UP_TRUNK BASE -> UP | TRACE SLOW | Trk:1 Cross:+16.0 Corr:+18.0 W:12.2/9.5(x0.78) YawErr:-1.2 => RC(LR:+18, FB:+0, UD:+18, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:12.0s snorlax Seg3/7:S3_UP_TRUNK TRACE SLOW | Trk:6 Cross:+47.0 Corr:+18.0 W:12.0/9.5(x0.78) YawErr:-1.2 => RC(LR:+18, FB:+0, UD:+23, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:12.3s snorlax Seg3/7:S3_UP_TRUNK BASE -> UP | TRACE SLOW | Trk:1 Cross:+57.1 Corr:+11.9 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:+14, FB:+0, UD:+19, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:12.7s snorlax Seg3/7:S3_UP_TRUNK TRACE SLOW | Trk:1 Cross:+63.1 Corr:+12.5 W:11.3/9.5(x0.85) YawErr:-1.2 => RC(LR:+14, FB:+0, UD:+20, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:13.1s snorlax Seg3/7:S3_UP_TRUNK TRACE SLOW | Trk:1 Cross:+43.6 Corr:-1.9 W:11.8/9.5(x0.81) YawErr:-1.2 => RC(LR:-1, FB:+0, UD:+23, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:13.5s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:1 Cross:+18.3 Corr:-6.4 W:11.6/9.5(x0.82) YawErr:-1.2 => RC(LR:-6, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:13.8s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:1 Cross:-1.6 Corr:-7.8 W:11.4/9.5(x0.84) YawErr:-1.2 => RC(LR:-8, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:14.2s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:1 Cross:-13.3 Corr:-5.2 W:11.1/9.5(x0.84) YawErr:-1.2 => RC(LR:-5, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:14.6s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:1 Cross:-15.4 Corr:-2.2 W:11.5/9.5(x0.83) YawErr:-1.2 => RC(LR:-2, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:15.0s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:1 Cross:-14.4 Corr:-1.0 W:11.7/9.5(x0.82) YawErr:-1.2 => RC(LR:-1, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:15.3s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:1 Cross:-14.0 Corr:-2.2 W:11.3/9.5(x0.83) YawErr:-1.2 => RC(LR:-2, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:15.7s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:2 Cross:-13.0 Corr:-1.0 W:11.7/9.5(x0.82) YawErr:-1.2 => RC(LR:-1, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:16.1s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:2 Cross:-10.0 Corr:+0.7 W:11.9/9.5(x0.80) YawErr:-1.2 => RC(LR:+1, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:16.5s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:2 Cross:-9.5 Corr:-1.0 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-1, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:16.8s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:2 Cross:-11.5 Corr:-2.3 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-2, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:17.2s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:2 Cross:-14.5 Corr:-3.2 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-3, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:17.6s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:2 Cross:-14.0 Corr:-1.7 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-2, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:18.0s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:2 Cross:-13.0 Corr:-2.0 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-2, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:18.3s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:2 Cross:-13.0 Corr:-2.9 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-3, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:18.7s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:6 Cross:-17.5 Corr:-5.1 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-5, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:19.1s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:6 Cross:-16.5 Corr:-2.4 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-2, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:19.5s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:6 Cross:-14.5 Corr:-2.0 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-2, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:19.8s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:6 Cross:-8.0 Corr:+1.5 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:+2, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:20.2s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:6 Cross:-6.4 Corr:-1.1 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-1, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:20.6s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:6 Cross:-8.4 Corr:-2.7 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-2, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:21.0s snorlax Seg3/7:S3_UP_TRUNK TRACE | Trk:1 Cross:-11.6 Corr:-4.3 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-4, FB:+0, UD:+24, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:21.3s snorlax Seg3/7:S3_UP_TRUNK UNKNOWN FORK - HOVER | Trk:6 Cross:+0.0 Corr:+0.0 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:+0, FB:+0, UD:+0, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:21.7s snorlax Seg4/7:S4_DOWN_LEFT_1 PEAK -> DOWN-LEFT | TRACE SLOW | Trk:1 Cross:+7.5 Corr:+0.5 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:-15, FB:+0, UD:-2, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:22.1s snorlax Seg4/7:S4_DOWN_LEFT_1 PEAK -> DOWN-LEFT | TRACE SLOW | Trk:1 Cross:-3.3 Corr:-0.9 W:12.1/9.5(x0.78) YawErr:-1.2 => RC(LR:-15, FB:+0, UD:-3, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:22.5s snorlax Seg4/7:S4_DOWN_LEFT_1 UNKNOWN FORK - HOVER | Trk:6 Cross:+0.0 Corr:+0.0 W:12.2/9.5(x0.78) YawErr:-1.2 => RC(LR:+0, FB:+0, UD:+0, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:22.8s snorlax Seg4/7:S4_DOWN_LEFT_1 UNKNOWN FORK - HOVER | Trk:6 Cross:+0.0 Corr:+0.0 W:12.2/9.5(x0.78) YawErr:-1.2 => RC(LR:+0, FB:+0, UD:+0, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:23.2s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE | Trk:6 Cross:+7.6 Corr:+2.1 W:11.8/9.5(x0.79) YawErr:-1.2 => RC(LR:-20, FB:+0, UD:-6, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:23.6s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE | Trk:1 Cross:-3.4 Corr:-5.2 W:11.1/9.5(x0.85) YawErr:-1.2 => RC(LR:-17, FB:+0, UD:-13, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:24.0s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE | Trk:3 Cross:-24.3 Corr:-12.9 W:10.7/9.5(x0.88) YawErr:-1.2 => RC(LR:-15, FB:+0, UD:-19, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:24.3s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE | Trk:3 Cross:-35.9 Corr:-13.2 W:10.5/9.5(x0.90) YawErr:-1.2 => RC(LR:-16, FB:+0, UD:-19, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:24.7s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:1 Cross:-39.2 Corr:-9.2 W:10.6/9.5(x0.89) YawErr:-1.2 => RC(LR:-17, FB:+0, UD:-15, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:25.1s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:6 Cross:-43.3 Corr:-11.2 W:10.7/9.5(x0.89) YawErr:-1.2 => RC(LR:-16, FB:+0, UD:-17, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:25.5s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:4 Cross:-51.1 Corr:-16.2 W:10.8/9.5(x0.88) YawErr:-1.2 => RC(LR:-13, FB:+0, UD:-22, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:25.8s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:2 Cross:-64.9 Corr:-18.0 W:10.7/9.5(x0.89) YawErr:-1.2 => RC(LR:-11, FB:+0, UD:-23, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:26.2s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:2 Cross:-70.6 Corr:-18.0 W:10.5/9.5(x0.90) YawErr:-1.2 => RC(LR:-11, FB:+0, UD:-22, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:26.6s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:2 Cross:-75.3 Corr:-18.0 W:10.4/9.5(x0.91) YawErr:-1.2 => RC(LR:-10, FB:+0, UD:-22, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:27.0s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:2 Cross:-75.5 Corr:-18.0 W:10.2/9.5(x0.94) YawErr:-1.2 => RC(LR:-10, FB:+0, UD:-22, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:27.3s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:2 Cross:-70.9 Corr:-15.5 W:10.1/9.5(x0.94) YawErr:-1.2 => RC(LR:-12, FB:+0, UD:-20, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:27.7s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:6 Cross:-63.0 Corr:-12.6 W:10.0/9.5(x0.95) YawErr:-1.2 => RC(LR:-13, FB:+0, UD:-17, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:28.1s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:6 Cross:-52.4 Corr:-11.1 W:9.2/9.5(x1.02) YawErr:-1.2 => RC(LR:-14, FB:+0, UD:-17, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:28.5s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:6 Cross:-43.3 Corr:-11.6 W:8.8/9.5(x1.08) YawErr:-1.2 => RC(LR:-15, FB:+0, UD:-17, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:28.8s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:6 Cross:-37.3 Corr:-7.7 W:9.1/9.5(x1.05) YawErr:-1.2 => RC(LR:-18, FB:+0, UD:-13, YAW:-2)
+left block unavailable for requested intra mode
+error while decoding MB 0 27, bytestream 1840
+[FLY|STG2:S2_WALL_TRACK] T:29.2s snorlax Seg4/7:S4_DOWN_LEFT_1 TRACE SLOW | Trk:18 Cross:-37.8 Corr:-11.5 W:9.7/9.5(x0.98) YawErr:-1.2 => RC(LR:-11, FB:+0, UD:-15, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:29.6s snorlax Seg4/7:S4_DOWN_LEFT_1 UNKNOWN FORK - HOVER | Trk:6 Cross:+0.0 Corr:+0.0 W:10.3/9.5(x0.92) YawErr:-1.2 => RC(LR:+0, FB:+0, UD:+0, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:30.0s snorlax Seg4/7:S4_DOWN_LEFT_1 UNKNOWN FORK - HOVER | Trk:6 Cross:+0.0 Corr:+0.0 W:10.3/9.5(x0.92) YawErr:-1.2 => RC(LR:+0, FB:+0, UD:+0, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:30.3s snorlax Seg5/7:S5_RIGHT CENTER | Trk:6 Cross:+0.0 Corr:+0.0 W:13.2/9.5(x0.72) YawErr:-1.2 => RC(LR:+17, FB:+0, UD:-6, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:30.7s snorlax Seg5/7:S5_RIGHT CENTER | Trk:6 Cross:+0.0 Corr:+0.0 W:13.2/9.5(x0.72) YawErr:-1.2 => RC(LR:+17, FB:+0, UD:-5, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:31.1s snorlax Seg5/7:S5_RIGHT UNKNOWN FORK - HOVER | Trk:6 Cross:+0.0 Corr:+0.0 W:13.2/9.5(x0.72) YawErr:-0.2 => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG2:S2_WALL_TRACK] T:31.5s snorlax Seg5/7:S5_RIGHT TRACE SLOW | Trk:6 Cross:+30.7 Corr:+4.9 W:12.8/9.5(x0.72) YawErr:-1.2 => RC(LR:+15, FB:-8, UD:-14, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:31.9s snorlax Seg5/7:S5_RIGHT UNKNOWN FORK - HOVER | Trk:6 Cross:+0.0 Corr:+0.0 W:12.2/9.5(x0.78) YawErr:-1.2 => RC(LR:+0, FB:+0, UD:+0, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:32.2s snorlax Seg5/7:S5_RIGHT UNKNOWN FORK - HOVER | Trk:6 Cross:+0.0 Corr:+0.0 W:11.9/9.5(x0.80) YawErr:-1.2 => RC(LR:+0, FB:+0, UD:+0, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:32.6s snorlax Seg5/7:S5_RIGHT UNKNOWN FORK - HOVER | Trk:8 Cross:+0.0 Corr:+0.0 W:11.8/9.5(x0.80) YawErr:-1.2 => RC(LR:+0, FB:+0, UD:+0, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:33.0s snorlax Seg5/7:S5_RIGHT UNKNOWN FORK - HOVER | Trk:8 Cross:+0.0 Corr:+0.0 W:11.8/9.5(x0.80) YawErr:-1.2 => RC(LR:+0, FB:+0, UD:+0, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:33.4s snorlax Seg5/7:S5_RIGHT UNKNOWN FORK - HOVER | Trk:8 Cross:+0.0 Corr:+0.0 W:11.8/9.5(x0.80) YawErr:-1.2 => RC(LR:+0, FB:+0, UD:+0, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:33.7s snorlax Seg5/7:S5_RIGHT TRACE | Trk:8 Cross:+25.5 Corr:+0.5 W:13.7/9.5(x0.71) YawErr:-1.2 => RC(LR:+20, FB:-8, UD:-14, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:34.1s snorlax Seg5/7:S5_RIGHT TRACE | Trk:8 Cross:+17.6 Corr:+0.6 W:12.9/9.5(x0.73) YawErr:-1.2 => RC(LR:+21, FB:-8, UD:-2, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:34.5s snorlax Seg5/7:S5_RIGHT TRACE | Trk:8 Cross:+6.7 Corr:-3.9 W:12.0/9.5(x0.79) YawErr:-1.2 => RC(LR:+21, FB:+0, UD:+6, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:34.9s snorlax Seg5/7:S5_RIGHT TRACE | Trk:6 Cross:-8.8 Corr:-8.5 W:11.9/9.5(x0.80) YawErr:-1.2 => RC(LR:+21, FB:+0, UD:+11, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:35.2s snorlax Seg5/7:S5_RIGHT TRACE | Trk:2 Cross:-19.6 Corr:-7.0 W:11.8/9.5(x0.81) YawErr:-1.2 => RC(LR:+21, FB:+0, UD:+17, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:35.6s snorlax Seg5/7:S5_RIGHT TRACE | Trk:4 Cross:-13.0 Corr:-1.9 W:11.3/9.5(x0.84) YawErr:-1.2 => RC(LR:-12, FB:+0, UD:-17, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:36.0s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE SLOW | Trk:4 Cross:+34.9 Corr:+18.0 W:11.5/9.5(x0.83) YawErr:-1.2 => RC(LR:-26, FB:+0, UD:-8, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:36.4s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE SLOW | Trk:6 Cross:+54.6 Corr:+14.0 W:11.4/9.5(x0.83) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-9, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:36.7s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:4 Cross:+31.4 Corr:-2.5 W:11.2/9.5(x0.84) YawErr:-1.2 => RC(LR:-8, FB:+0, UD:-19, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:37.1s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:4 Cross:+4.2 Corr:-9.1 W:11.1/9.5(x0.86) YawErr:-1.2 => RC(LR:-6, FB:+0, UD:-22, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:37.5s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:2 Cross:-9.9 Corr:-6.4 W:10.4/9.5(x0.91) YawErr:-1.2 => RC(LR:-8, FB:+0, UD:-20, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:37.9s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:2 Cross:-15.1 Corr:-5.5 W:10.1/9.5(x0.94) YawErr:-1.2 => RC(LR:-9, FB:+0, UD:-20, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:38.2s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:2 Cross:-17.4 Corr:-4.3 W:10.0/9.5(x0.95) YawErr:-0.2 => RC(LR:-10, FB:+0, UD:-19, YAW:+0)
+[FLY|STG2:S2_WALL_TRACK] T:38.6s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:2 Cross:-17.8 Corr:-4.0 W:10.0/9.5(x0.95) YawErr:-0.2 => RC(LR:-10, FB:+0, UD:-19, YAW:+0)
+[FLY|STG2:S2_WALL_TRACK] T:39.0s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:2 Cross:-13.3 Corr:-1.6 W:10.0/9.5(x0.95) YawErr:-0.2 => RC(LR:-12, FB:+0, UD:-17, YAW:+0)
+[FLY|STG2:S2_WALL_TRACK] T:39.4s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:6 Cross:-8.2 Corr:+1.1 W:10.0/9.5(x0.95) YawErr:-0.2 => RC(LR:-14, FB:+0, UD:-16, YAW:+0)
+[FLY|STG2:S2_WALL_TRACK] T:39.7s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:2 Cross:-5.2 Corr:-0.1 W:10.0/9.5(x0.95) YawErr:-1.2 => RC(LR:-13, FB:+0, UD:-17, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:40.1s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:1 Cross:-6.6 Corr:-1.8 W:10.0/9.5(x0.95) YawErr:-1.2 => RC(LR:-11, FB:+0, UD:-18, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:40.5s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:1 Cross:-11.9 Corr:-4.1 W:10.0/9.5(x0.95) YawErr:-0.2 => RC(LR:-10, FB:+0, UD:-19, YAW:+0)
+[FLY|STG2:S2_WALL_TRACK] T:40.9s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:1 Cross:-13.4 Corr:-1.9 W:10.0/9.5(x0.95) YawErr:-1.2 => RC(LR:-11, FB:+0, UD:-18, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:41.2s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:1 Cross:-13.7 Corr:-2.9 W:10.0/9.5(x0.95) YawErr:-1.2 => RC(LR:-11, FB:+0, UD:-18, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:41.6s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:1 Cross:-16.2 Corr:-4.6 W:10.0/9.5(x0.95) YawErr:-1.2 => RC(LR:-9, FB:+0, UD:-19, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:42.0s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE | Trk:1 Cross:-20.5 Corr:-6.3 W:9.7/9.5(x0.98) YawErr:-1.2 => RC(LR:-8, FB:+0, UD:-20, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:42.4s snorlax Seg6/7:S6_DOWN_LEFT_2 TRACE SLOW | Trk:1 Cross:-28.1 Corr:-12.3 W:9.3/9.5(x1.01) YawErr:-1.2 => RC(LR:+0, FB:+0, UD:-19, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:42.7s snorlax Seg7/7:S7_LEFT_END LEFT-DIAG -> LEFT | TRACE SLOW | Trk:1 Cross:-37.1 Corr:-10.0 W:9.3/9.5(x1.02) YawErr:-1.2 => RC(LR:-8, FB:+0, UD:-16, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:43.1s snorlax Seg7/7:S7_LEFT_END LEFT-DIAG -> LEFT | TRACE SLOW | Trk:1 Cross:-32.0 Corr:-5.3 W:9.3/9.5(x1.02) YawErr:-1.2 => RC(LR:-11, FB:+0, UD:-14, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:43.5s snorlax Seg7/7:S7_LEFT_END LEFT-DIAG -> LEFT | TRACE SLOW | Trk:1 Cross:-24.0 Corr:-3.1 W:9.3/9.5(x1.02) YawErr:-1.2 => RC(LR:-15, FB:+0, UD:-14, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:43.9s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:1 Cross:-19.0 Corr:-3.7 W:9.5/9.5(x1.00) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-14, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:44.2s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:1 Cross:-18.0 Corr:-3.9 W:9.9/9.5(x0.97) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-14, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:44.6s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:1 Cross:-14.0 Corr:-1.0 W:9.7/9.5(x0.98) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-1, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:45.0s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:1 Cross:-9.4 Corr:-1.8 W:9.2/9.5(x1.04) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-2, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:45.4s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:1 Cross:-10.4 Corr:-2.7 W:9.4/9.5(x1.02) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-3, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:45.8s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-14.0 Corr:-5.9 W:8.9/9.5(x1.06) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-6, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:46.1s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-12.8 Corr:-2.4 W:8.7/9.5(x1.08) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-2, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:46.5s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-10.0 Corr:-0.8 W:9.2/9.5(x1.05) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-1, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:46.9s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-8.8 Corr:-2.9 W:8.5/9.5(x1.11) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-2, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:47.2s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-6.0 Corr:+0.8 W:8.1/9.5(x1.16) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:+4, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:47.6s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-6.5 Corr:-2.6 W:8.0/9.5(x1.18) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-2, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:48.0s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-4.2 Corr:-0.1 W:8.0/9.5(x1.19) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:+4, YAW:-2)
+[FLY|STG2:S2_WALL_TRACK] T:48.4s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-3.3 Corr:-0.7 W:8.0/9.5(x1.19) YawErr:-2.2 => RC(LR:-21, FB:+0, UD:+4, YAW:-3)
+[FLY|STG2:S2_WALL_TRACK] T:48.7s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-5.6 Corr:-2.9 W:8.0/9.5(x1.19) YawErr:-5.2 => RC(LR:-21, FB:+0, UD:-3, YAW:-8)
+[FLY|STG2:S2_WALL_TRACK] T:49.1s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-4.8 Corr:-0.5 W:8.0/9.5(x1.19) YawErr:-9.2 => RC(LR:-21, FB:+0, UD:-1, YAW:-14)
+[FLY|STG2:S2_WALL_TRACK] T:49.5s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-1.2 Corr:+2.8 W:8.0/9.5(x1.19) YawErr:-11.2 => RC(LR:-21, FB:+0, UD:+5, YAW:-17)
+[FLY|STG2:S2_WALL_TRACK] T:49.9s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:+3.3 Corr:+2.4 W:8.0/9.5(x1.19) YawErr:-11.2 => RC(LR:-21, FB:+0, UD:+5, YAW:-17)
+[FLY|STG2:S2_WALL_TRACK] T:50.2s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:+9.4 Corr:+5.0 W:8.0/9.5(x1.19) YawErr:-9.2 => RC(LR:-21, FB:+0, UD:+7, YAW:-14)
+[FLY|STG2:S2_WALL_TRACK] T:50.6s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:+11.6 Corr:+2.6 W:8.0/9.5(x1.19) YawErr:-7.2 => RC(LR:-21, FB:+0, UD:+5, YAW:-11)
+[FLY|STG2:S2_WALL_TRACK] T:51.0s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:+2.8 Corr:-5.6 W:8.0/9.5(x1.19) YawErr:-6.2 => RC(LR:-21, FB:+0, UD:-6, YAW:-9)
+[FLY|STG2:S2_WALL_TRACK] T:51.4s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-7.5 Corr:-4.5 W:8.0/9.5(x1.19) YawErr:-3.2 => RC(LR:-21, FB:+0, UD:-4, YAW:-5)
+[FLY|STG2:S2_WALL_TRACK] T:51.7s snorlax Seg7/7:S7_LEFT_END TRACE | Trk:2 Cross:-13.5 Corr:-7.0 W:8.0/9.5(x1.19) YawErr:-1.2 => RC(LR:-21, FB:+0, UD:-6, YAW:-2)
+
+[TRANSITION] S2_WALL_TRACK -> S2_ALIGN_M2 | Reached Wall End M2 (Z:100.7cm, TrackTime:51.9s)
+[FLY|STG2:S2_ALIGN_M2] M2 Z:101.7 X:-23.5 Y:-4.9 cnt=0 => RC(LR:-12, FB:+10, UD:-14, YAW:+0)
+[FLY|STG2:S2_ALIGN_M2] M2 Z:102.8 X:-13.1 Y:-5.1 cnt=0 => RC(LR:-12, FB:+10, UD:-14, YAW:+0)
+
+[TRANSITION] S2_ALIGN_M2 -> S3_BACKUP_FACE | M2 aligned! Refresh wall_yaw=41.5°, s4_yaw=131.5°
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:102/395cm|PRE-TBL] (0.1s) | Face:none | Alt:144->130cm => RC(LR:+0, FB:-32, UD:+18, YAW:-1)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:101/395cm|PRE-TBL] (0.5s) | Face:none | Alt:145->130cm => RC(LR:+0, FB:-32, UD:+18, YAW:-4)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:108/395cm|PRE-TBL] (0.9s) | Face:none | Alt:149->130cm => RC(LR:+0, FB:-32, UD:+18, YAW:-5)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:119/395cm|PRE-TBL] (1.2s) | Face:none | Alt:156->130cm => RC(LR:+0, FB:-32, UD:+18, YAW:-7)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:134/395cm|PRE-TBL] (1.6s) | Face:none | Alt:159->130cm => RC(LR:+0, FB:-32, UD:+18, YAW:-7)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:153/395cm|PRE-TBL] (2.0s) | Face:none | Alt:165->130cm => RC(LR:+0, FB:-32, UD:+18, YAW:-5)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:175/395cm|PRE-TBL] (2.4s) | Face:none | Alt:170->130cm => RC(LR:+0, FB:-32, UD:+13, YAW:-4)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:194/395cm|PRE-TBL] (2.7s) | Face:none | Alt:173->130cm => RC(LR:+0, FB:-32, UD:+13, YAW:-5)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:215/395cm|PRE-TBL] (3.1s) | Face:none | Alt:172->130cm => RC(LR:+0, FB:-32, UD:+0, YAW:-5)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:231/395cm|PRE-TBL] (3.5s) | Face:none | Alt:168->130cm => RC(LR:+0, FB:-32, UD:+0, YAW:-4)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:254/395cm|PRE-TBL] (3.9s) | Face:none | Alt:101->130cm => RC(LR:+0, FB:-32, UD:+13, YAW:-5)
+[S3] 偵測到 95cm 桌子正上方 (ToF=66cm, H=110cm, M2=260cm, t=4.0s)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:276/395cm|OVER-TBL] (4.2s) | Face:none | Alt:63->130cm => RC(LR:+0, FB:-32, UD:+13, YAW:-4)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:297/395cm|OVER-TBL] (4.6s) | Face:none | Alt:59->130cm => RC(LR:+0, FB:-32, UD:+13, YAW:-2)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:309/395cm|OVER-TBL] (5.0s) | Face:none | Alt:148->130cm => RC(LR:+0, FB:-32, UD:+13, YAW:+4)
+[S3] 已飛越桌子後緣 (t=5.0s, ToF=148cm, M2=313cm)，開始降高至 100cm 掃桌緣人臉並退至 ~400cm！
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:319/395cm|POST-TBL 0.4s] (5.4s) | Face:none | Alt:147->100cm => RC(LR:+0, FB:-32, UD:-22, YAW:+10)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:342/395cm|POST-TBL 0.7s] (5.7s) | Face:none | Alt:147->100cm => RC(LR:+0, FB:-32, UD:-22, YAW:+10)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:358/395cm|POST-TBL 1.1s] (6.1s) | Face:none | Alt:145->100cm => RC(LR:+0, FB:-32, UD:-22, YAW:+8)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:376/395cm|POST-TBL 1.5s] (6.5s) | Face:none | Alt:144->100cm => RC(LR:+0, FB:-32, UD:-22, YAW:+8)
+[FLY|STG3:S3_BACKUP_FACE] S3 Backing [M2:402/395cm|POST-TBL 1.9s] (6.9s) | Face:none | Alt:144->100cm => RC(LR:+0, FB:-32, UD:-22, YAW:+7)
+[S3] 已抵 M2=396cm >= 395cm (face=SCANNING)
+[FLY|STG3:S3_BACKUP_FACE] S3 Scan Table Face [M2:423/395cm|wait=0.3/2.5s] Alt:144->95cm | Face:none => RC(LR:+0, FB:+0, UD:-22, YAW:+2)
+[S3] 偵測到中央合法桌後人臉 (dist=146.7cm, sk=98%, M2=423cm, Alt=145cm, post_tbl=2.3s)
+
+[TRANSITION] S3_BACKUP_FACE -> S4_ROTATE_90 | M2=423cm + Table Face CONFIRMED (t=7.3s, wait=0.3s, Alt=145cm) -> Rotate CW 90° to 131.5° (seek M3)
+[FLY|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=41 -> Target=131 (Err=+90, 0/4) => RC(LR:+0, FB:+0, UD:-22, YAW:+55)
+[FLY|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=55 -> Target=131 (Err=+76, 0/4) => RC(LR:+0, FB:+0, UD:-22, YAW:+55)
+[FLY|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=70 -> Target=131 (Err=+61, 0/4) => RC(LR:+0, FB:+0, UD:-22, YAW:+55)
+[FLY|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=86 -> Target=131 (Err=+45, 0/4) => RC(LR:+0, FB:+0, UD:-22, YAW:+55)
+[FLY|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=101 -> Target=131 (Err=+30, 0/4) => RC(LR:+0, FB:+0, UD:-22, YAW:+52)
+[FLY|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=114 -> Target=131 (Err=+17, 0/4) => RC(LR:+0, FB:+0, UD:-22, YAW:+22)
+[FLY|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=121 -> Target=131 (Err=+10, 0/4) => RC(LR:+0, FB:+0, UD:-22, YAW:+17)
+[FLY|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=123 -> Target=131 (Err=+8, 0/4) => RC(LR:+0, FB:+0, UD:-22, YAW:+14)
+[FLY|STG4:S4_ROTATE_90] S4 Rotate CW 90: Curr=126 -> Target=131 (Err=+5, 0/4) => RC(LR:+0, FB:+0, UD:-22, YAW:+12)
+
+[TRANSITION] S4_ROTATE_90 -> S4_ALIGN_M3 | Rotated to 128.0° -> Detect & align board Marker 3
+[FLY|STG4:S4_ALIGN_M3] S4 Searching Board M3 [BACKOFF(see M4)] (0.2s/8.5s) | IDs:[4] => RC(LR:+0, FB:-14, UD:+15, YAW:+4)
+[FLY|STG4:S4_ALIGN_M3] S4 Searching Board M3 [BACKOFF(see M4)] (0.5s/8.5s) | IDs:[4] => RC(LR:+0, FB:-14, UD:+18, YAW:+1)
+[FLY|STG4:S4_ALIGN_M3] S4 Searching Board M3 [BACKOFF(see M4)] (0.9s/8.5s) | IDs:[4] => RC(LR:+0, FB:-14, UD:+18, YAW:-2)
+[FLY|STG4:S4_ALIGN_M3] S4 Searching Board M3 [BACKOFF(see M4)] (1.2s/8.5s) | IDs:[4] => RC(LR:+0, FB:-14, UD:-18, YAW:-4)
+[FLY|STG4:S4_ALIGN_M3] S4 Searching Board M3 [BACKOFF(see M4)] (1.6s/8.5s) | IDs:[4] => RC(LR:-12, FB:-14, UD:-18, YAW:-5)
+[FLY|STG4:S4_ALIGN_M3] S4 Searching Board M3 [BACKOFF(see M4)] (2.0s/8.5s) | IDs:[4] => RC(LR:-12, FB:-14, UD:-18, YAW:-5)
+[FLY|STG4:S4_ALIGN_M3] S4 Searching Board M3 [BACKOFF(see M4)] (2.4s/8.5s) | IDs:[4] => RC(LR:-12, FB:-14, UD:-18, YAW:-4)
+[FLY|STG4:S4_ALIGN_M3] S4 Searching Board M3 [BACKOFF(see M4)] (2.7s/8.5s) | IDs:[4] => RC(LR:-12, FB:-14, UD:-18, YAW:-4)
+[FLY|STG4:S4_ALIGN_M3] S4 Align Board M3 Z:88 X:-36 Yaw:+1 (0/5) => RC(LR:-22, FB:+0, UD:-20, YAW:+0)
+[FLY|STG4:S4_ALIGN_M3] S4 Align Board M3 Z:90 X:-32 Yaw:-2 (0/5) => RC(LR:-18, FB:+0, UD:-16, YAW:+0)
+[FLY|STG4:S4_ALIGN_M3] S4 Align Board M3 Z:90 X:-27 Yaw:-4 (0/5) => RC(LR:-16, FB:+0, UD:-14, YAW:-8)
+[FLY|STG4:S4_ALIGN_M3] S4 Align Board M3 Z:88 X:-20 Yaw:-5 (0/5) => RC(LR:-12, FB:+0, UD:-14, YAW:-8)
+[FLY|STG4:S4_ALIGN_M3] S4 Align Board M3 Z:88 X:-14 Yaw:-5 (0/5) => RC(LR:-12, FB:+0, UD:-14, YAW:-8)
+[FLY|STG4:S4_ALIGN_M3] S4 Align Board M3 Z:87 X:-9 Yaw:-5 (0/5) => RC(LR:-12, FB:+0, UD:-14, YAW:-8)
+
+[TRANSITION] S4_ALIGN_M3 -> S4_DESCEND_BOARD | Board M3 aligned (Z=86cm, s4_yaw=137.4°) -> Descend to ToF 53cm
+[FLY|STG4:S4_DESCEND_BOARD] DescendBoard ToF=109 H=60 inWin=False t=0.1s => RC(LR:+0, FB:+0, UD:-32, YAW:-8)
+[FLY|STG4:S4_DESCEND_BOARD] DescendBoard ToF=107 H=50 inWin=False t=0.4s => RC(LR:+0, FB:+0, UD:-32, YAW:-10)
+[FLY|STG4:S4_DESCEND_BOARD] DescendBoard ToF=100 H=50 inWin=False t=0.8s => RC(LR:+0, FB:+0, UD:-32, YAW:-11)
+[FLY|STG4:S4_DESCEND_BOARD] DescendBoard ToF=94 H=40 inWin=False t=1.2s => RC(LR:+0, FB:+0, UD:-32, YAW:-10)
+[FLY|STG4:S4_DESCEND_BOARD] DescendBoard ToF=86 H=40 inWin=False t=1.5s => RC(LR:+0, FB:+0, UD:-31, YAW:-7)
+[FLY|STG4:S4_DESCEND_BOARD] DescendBoard ToF=78 H=30 inWin=False t=1.9s => RC(LR:+0, FB:+0, UD:-24, YAW:-4)
+[FLY|STG4:S4_DESCEND_BOARD] DescendBoard ToF=73 H=20 inWin=False t=2.3s => RC(LR:+0, FB:+0, UD:-19, YAW:-5)
+[FLY|STG4:S4_DESCEND_BOARD] DescendBoard ToF=67 H=20 inWin=False t=2.7s => RC(LR:+0, FB:+0, UD:-16, YAW:-5)
+[FLY|STG4:S4_DESCEND_BOARD] DescendBoard ToF=64 H=10 inWin=False t=3.1s => RC(LR:+0, FB:+0, UD:-16, YAW:-4)
+[FLY|STG4:S4_DESCEND_BOARD] DescendBoard ToF=61 H=10 inWin=False t=3.5s => RC(LR:+0, FB:+0, UD:-16, YAW:-2)
+
+[TRANSITION] S4_DESCEND_BOARD -> S4_UNDER_BOARD | Hole ToF=58cm verified in [46..58] -> SDK move_forward under board
+[CMD] 發送 SDK move_forward(131cm) 穿過板子 B 下方...
+[FLY|STG4:S4_UNDER_BOARD] S4 SDK move_forward(131cm) (0.0s) | Busy:True ToF:58cm | Doll:? => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:S4_UNDER_BOARD] S4 SDK move_forward(131cm) (0.4s) | Busy:True ToF:55cm | Doll:? => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:S4_UNDER_BOARD] S4 SDK move_forward(131cm) (0.8s) | Busy:True ToF:55cm | Doll:? => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[YOLO] Stage 4 過板期間偵測到娃娃直接保存 = gingerbread -> side=right (conf=0.52 Votes={'snorlax': 0, 'gingerbread': 1})
+[FLY|STG4:S4_UNDER_BOARD] S4 SDK move_forward(131cm) (1.2s) | Busy:True ToF:56cm | Doll:gingerbread => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:S4_UNDER_BOARD] S4 SDK move_forward(131cm) (1.6s) | Busy:True ToF:57cm | Doll:gingerbread => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:S4_UNDER_BOARD] S4 SDK move_forward(131cm) (1.9s) | Busy:True ToF:59cm | Doll:gingerbread => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:S4_UNDER_BOARD] S4 SDK move_forward(131cm) (2.3s) | Busy:True ToF:59cm | Doll:gingerbread => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:S4_UNDER_BOARD] S4 SDK move_forward(131cm) (2.7s) | Busy:True ToF:60cm | Doll:gingerbread => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[FLY|STG4:S4_UNDER_BOARD] S4 SDK move_forward(131cm) (3.0s) | Busy:True ToF:59cm | Doll:gingerbread => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[SDK] forward 131 -> 'ok'
+[INFO] SDK move_forward(131cm) 完成！機身已完全穿過板子 B。
+
+[TRANSITION] S4_UNDER_BOARD -> S4_DETECT_DOLL | Cleared board via SDK move_forward(131cm) (3.2s)
+
+[TRANSITION] S4_DETECT_DOLL -> S4_CLIMB_SCAN_M4 | Doll=gingerbread (right) -> Quick climb 145cm to see both M4!
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:58->145cm | Seen:0 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+4)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:59->145cm | Seen:0 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+4)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:63->145cm | Seen:0 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+4)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:65->145cm | Seen:0 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+4)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:64->145cm | Seen:0 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+4)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:67->145cm | Seen:0 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+5)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:76->145cm | Seen:0 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+7)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:30->145cm | Seen:0 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+7)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:40->145cm | Seen:0 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+7)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:50->145cm | Seen:0 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+5)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:70->145cm | Seen:0 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+7)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:70->145cm | Seen:2 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+7)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:90->145cm | Seen:2 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+8)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:100->145cm | Seen:2 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+7)
+[FLY|STG4:S4_CLIMB_SCAN_M4] S4 Quick Climb & Scan Both M4 (RIGHT) | Baro:110->145cm | Seen:2 (0.0s) => RC(LR:+0, FB:+0, UD:+42, YAW:+7)
+
+[TRANSITION] S4_CLIMB_SCAN_M4 -> S4_APPROACH_M4 | Vantage scan done (Baro=110cm, M4x2) -> Lateral shift RIGHT
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x2) Z:147/48 X:+45 Y:-4 Tbl:NO(H-T=-56) (0/5) => RC(LR:+29, FB:+10, UD:+0, YAW:+5)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x2) Z:146/48 X:+42 Y:-10 Tbl:NO(H-T=-53) (0/5) => RC(LR:+24, FB:+10, UD:-14, YAW:+4)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x2) Z:142/48 X:+34 Y:-11 Tbl:NO(H-T=-53) (0/5) => RC(LR:+17, FB:+10, UD:-14, YAW:+4)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:137/48 X:+20 Y:-11 Tbl:NO(H-T=-51) (0/5) => RC(LR:+12, FB:+10, UD:-14, YAW:+4)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:134/48 X:+5 Y:-10 Tbl:NO(H-T=-62) (0/5) => RC(LR:-12, FB:+10, UD:-14, YAW:+1)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:128/48 X:-7 Y:-11 Tbl:NO(H-T=-61) (0/5) => RC(LR:-12, FB:+10, UD:-14, YAW:-8)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:123/48 X:-12 Y:-11 Tbl:NO(H-T=-61) (0/5) => RC(LR:-12, FB:+10, UD:-14, YAW:-9)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:120/48 X:-9 Y:-10 Tbl:NO(H-T=-60) (0/5) => RC(LR:-12, FB:+10, UD:-14, YAW:+0)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:115/48 X:+6 Y:-11 Tbl:NO(H-T=-59) (0/5) => RC(LR:+15, FB:+10, UD:-14, YAW:+0)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:110/48 X:+18 Y:-9 Tbl:NO(H-T=-56) (0/5) => RC(LR:+14, FB:+10, UD:-14, YAW:+15)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:104/48 X:+23 Y:-5 Tbl:NO(H-T=-50) (0/5) => RC(LR:+15, FB:+0, UD:-14, YAW:+15)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:99/48 X:+24 Y:-2 Tbl:NO(H-T=-56) (0/5) => RC(LR:+15, FB:+0, UD:+0, YAW:+15)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:96/48 X:+22 Y:-1 Tbl:NO(H-T=-55) (0/5) => RC(LR:+13, FB:+0, UD:+0, YAW:+15)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:95/48 X:+19 Y:-2 Tbl:NO(H-T=-56) (0/5) => RC(LR:+12, FB:+0, UD:+0, YAW:+15)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:94/48 X:+14 Y:-4 Tbl:NO(H-T=-57) (0/5) => RC(LR:+12, FB:+0, UD:+0, YAW:+15)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:96/48 X:+9 Y:-5 Tbl:NO(H-T=-59) (0/5) => RC(LR:+12, FB:+16, UD:-14, YAW:+15)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:96/48 X:+2 Y:-5 Tbl:NO(H-T=-58) (0/5) => RC(LR:+0, FB:+16, UD:-14, YAW:+14)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:91/48 X:-5 Y:-3 Tbl:NO(H-T=-55) (0/5) => RC(LR:-12, FB:+16, UD:+0, YAW:+11)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:85/48 X:-8 Y:-1 Tbl:NO(H-T=-52) (0/5) => RC(LR:-12, FB:+16, UD:+0, YAW:+9)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:78/48 X:-8 Y:-2 Tbl:NO(H-T=-33) (0/5) => RC(LR:-12, FB:+11, UD:+0, YAW:+9)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:71/48 X:-5 Y:-2 Tbl:NO(H-T=18) (0/5) => RC(LR:-12, FB:+11, UD:+0, YAW:+8)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:64/48 X:+0 Y:-2 Tbl:OK (0/5) => RC(LR:+0, FB:+11, UD:+0, YAW:+9)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:60/48 X:+4 Y:-1 Tbl:OK (0/5) => RC(LR:+0, FB:+10, UD:+0, YAW:+0)
+[FLY|STG4:S4_APPROACH_M4] S4 Align RIGHT M4(x1) Z:57/48 X:+6 Y:+1 Tbl:OK (0/5) => RC(LR:+12, FB:+10, UD:+0, YAW:+0)
+
+[TRANSITION] S4_APPROACH_M4 -> MISSION_DONE | Landed at right Marker 4 (Z=54cm, H=110, ToF=76, doll=gingerbread)
+[CMD] 發送 land 指令中...
+[HLD|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:gingerbread (right) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:gingerbread (right) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:gingerbread (right) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:gingerbread (right) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:gingerbread (right) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:gingerbread (right) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[SDK] land #1 -> 'ok' (H=0cm, ToF=10cm)
+[INFO] Land complete | Total flight time: 107.9s
+[HLD|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:gingerbread (right) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:gingerbread (right) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:gingerbread (right) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:gingerbread (right) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[HLD|STG4:MISSION_DONE] MISSION COMPLETE! Wall:snorlax | S4:gingerbread (right) => RC(LR:+0, FB:+0, UD:+0, YAW:+0)
+[KEY] F:2727 ESC = ESC 緊急降落 | 狀態 MISSION_DONE
+==============================================================================
+[REC] 實驗記錄完成！共 2727 幀 (掉幀: 0, 時長: 125.8s)
+[REC] 資料夾: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-21-1937_final_v10
+[REC] 影片檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-21-1937_final_v10\run_final_v10_20261221_193714.mp4
+[REC] 遙測檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-21-1937_final_v10\run_final_v10_20261221_193714.csv
+[REC] 終端機: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-21-1937_final_v10\run_final_v10_20261221_193714_terminal.log
+[REC] 除錯檔: C:\Users\user\Desktop\115-1-Computer-Vision-for-UAV-Autopilot\final\results\2026-12-21-1937_final_v10\fix.md
+==============================================================================

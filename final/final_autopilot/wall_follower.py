@@ -929,6 +929,7 @@ def follow(
     drone_alt_cm: Optional[float] = None,
     min_move_rc: float = cfg.MIN_MOVE_RC,
     max_total_rc: float = cfg.MAX_TOTAL_RC,
+    unlock_speed: bool = False,
 ) -> Plan:
     """沿前視方向推進 + 強阻尼法向 PID 置中；高偏移時平順降速邊走邊修，v8 加入單向不倒退與單軸死區補償。"""
     anchor = path[index]
@@ -993,7 +994,13 @@ def follow(
         ratio = max(0.65, 1.0 - (offset - cfg.SLOW_OFFSET_THRESH) / span * 0.35)
         speed = max(float(min_move_rc), speed * ratio)
 
-    along_spd = max(float(min_move_rc) if chord >= 4.0 else 8.0, min(speed, 0.95 * chord))
+    if unlock_speed:
+        # v11: 解除舊版 `0.95 * chord` 因 LOOKAHEAD=22 把直線死鎖在 21、彎道鎖在 15 的隱藏限速！
+        # 僅當接近線尾導致 chord < reach 時等比收斂降速，正常巡航完整釋放 cruise_rc / slow_rc。
+        end_scale = min(1.0, chord / max(1.0, float(reach)))
+        along_spd = max(float(min_move_rc) if chord >= 4.0 else 8.0, speed * end_scale)
+    else:
+        along_spd = max(float(min_move_rc) if chord >= 4.0 else 8.0, min(speed, 0.95 * chord))
     velocity = along_spd * tangent + correction * normal
     vx_img, vy_img = float(velocity[0]), float(velocity[1])
 
@@ -1281,6 +1288,9 @@ class AstraLineFollower:
         min_move_rc: float = cfg.MIN_MOVE_RC,
         max_total_rc: float = cfg.MAX_TOTAL_RC,
         dwell_scale: float = 1.0,
+        unlock_speed: bool = False,
+        bypass_unknown_frames: int = cfg.UNKNOWN_FORK_BYPASS_FRAMES,
+        smart_blocked_start: bool = False,
     ) -> Tuple[Plan, bool]:
         t_now = time.monotonic() if now is None else now
         if self.seg_enter_time is None:
@@ -1372,13 +1382,26 @@ class AstraLineFollower:
         self.last_anchor = path[index].copy()
         self.last_anchor_err = path[index] - center
 
+        # v11: 若已離開尖角/岔口正沿當前賽段前向延伸（剩餘 >=20px 且前向切線符合當前賽段角帶），
+        # 後方端點 blocked_start 不應再觸發 UNKNOWN FORK - HOVER 卡死（解決 1937 F:1020/1228 卡頓 80 幀！）
+        auto_allow_bstart = self.bypass_blocked_until_frames > 0
+        if smart_blocked_start and not auto_allow_bstart and track.blocked_start and (len(path) - 1 - index) >= 20:
+            segs_cur = ROUTE_SEGMENTS.get(route or "")
+            if segs_cur:
+                cur_band = segs_cur[min(self.seg_idx, len(segs_cur) - 1)][1]
+                t_leave = local_tangent(path, index, step=14)
+                if t_leave is not None:
+                    deg_leave = float(math.degrees(math.atan2(float(t_leave[1]), float(t_leave[0]))))
+                    if _angle_in_band(deg_leave, cur_band):
+                        auto_allow_bstart = True
+
         allowed, label, joint = self.check_fork(
-            track, index, allow_blocked_start=(self.bypass_blocked_until_frames > 0)
+            track, index, allow_blocked_start=auto_allow_bstart
         )
         if not allowed:
             if "UNKNOWN FORK" in label:
                 self.unknown_fork_frames += 1
-                if self.unknown_fork_frames >= cfg.UNKNOWN_FORK_BYPASS_FRAMES:
+                if self.unknown_fork_frames >= bypass_unknown_frames:
                     bypass = self._select_unknown_fork_bypass(tracks, joint, allowed_bands, route)
                     if bypass is not None:
                         track, index = bypass
@@ -1390,14 +1413,15 @@ class AstraLineFollower:
                         self.pid.reset()
                         allowed, label, joint = True, "FORK BYPASS", None
             else:
-                self.unknown_fork_frames = 0
+                self.unknown_fork_frames = max(0, self.unknown_fork_frames - 1) if smart_blocked_start else 0
             if not allowed:
                 # 重要：在 UNKNOWN FORK / CHECK 停頓期間不覆寫 self.previous 與 last_tangent，
                 # 避免毛刺或短突刺污染方向記憶造成倒飛
                 self.pid.reset()
                 return Plan(label, path=path, anchor=path[index], junction=joint), False
         else:
-            self.unknown_fork_frames = 0
+            # v11: 單幀閃爍改遞減不瞬間歸零，杜絕 1937 F:1228..1280 反覆差 1 幀歸零卡 52 幀
+            self.unknown_fork_frames = max(0, self.unknown_fork_frames - 1) if smart_blocked_start else 0
 
         tan = local_tangent(path, index, step=14)
         tan_fwd = local_tangent(path, min(len(path) - 1, index + 12), step=14)
@@ -1458,6 +1482,7 @@ class AstraLineFollower:
             drone_alt_cm=drone_alt_cm,
             min_move_rc=min_move_rc,
             max_total_rc=max_total_rc,
+            unlock_speed=unlock_speed,
         )
         # LINE END 狀態同樣不覆寫 self.previous，防突刺尖端污染波形指紋
         if "LINE END" not in plan.status:
